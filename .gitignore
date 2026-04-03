@@ -27,3 +27,5 @@ ServiceAccountKey-prod.json
 *.sw?
 .env
 test_auth.cjs
+Backend/tmp_dump_concerns.js
+*.json

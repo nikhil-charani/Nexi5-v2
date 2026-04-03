@@ -7,6 +7,6 @@ serviceAccountKey.json
 firebase-adminsdk*.json
 
 node_modules/
-
+serviceAccountKey1.json
 
 
