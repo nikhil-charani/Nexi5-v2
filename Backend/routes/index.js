@@ -8,7 +8,7 @@ const { createpay, payslips, getPayrollHistory } = require('../controllers/payro
 const { performance, getPerformanceHistory } = require('../controllers/performancecontroller')
 const { createtask, gettasks, updatetaskstatus } = require('../controllers/taskcontroller')
 const { addEvent, getEvents, updateEvent, deleteEvent } = require('../controllers/calendarcontroller')
-const { getAnnouncements, createAnnouncement, deleteAnnouncement } = require('../controllers/announcementcontroller')
+const { getAnnouncements, createAnnouncement, deleteAnnouncement, updateAnnouncement } = require('../controllers/announcementcontroller')
 const { getAllUsers } = require('../controllers/usercontroller')
 
 
@@ -56,6 +56,7 @@ router.delete('/calendar/delete-event/:id', verifyToken, deleteEvent)
 // Announcement Routes
 router.get('/announcements', verifyToken, getAnnouncements)
 router.post('/announcements', verifyToken, createAnnouncement)
+router.put('/announcements/:id', verifyToken, updateAnnouncement)
 router.delete('/announcements/:id', verifyToken, deleteAnnouncement)
 
 

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Plus, Megaphone, Pin, Calendar, Tag, X, Trash2 } from "lucide-react";
+import { Plus, Megaphone, Pin, Calendar, Tag, X, Trash2, Edit2 } from "lucide-react";
 import { useAppContext } from "../hooks/useAppContext";
 import { toast } from "sonner";
 const CATEGORY_STYLES = {
@@ -10,14 +10,22 @@ const CATEGORY_STYLES = {
     "General": { bg: "bg-gray-100", text: "text-gray-600", dot: "bg-gray-400" }
 };
 
+const AUTHOR_ROLE_STYLES = {
+    "admin": { bg: "bg-red-50", text: "text-red-600", dot: "bg-red-500", label: "Admin" },
+    "hr head": { bg: "bg-cyan-50", text: "text-cyan-600", dot: "bg-cyan-500", label: "HR" },
+    "manager": { bg: "bg-purple-50", text: "text-purple-600", dot: "bg-purple-500", label: "Manager" }
+};
+
 function Announcements() {
-    const { announcements, addAnnouncement, deleteAnnouncement, userRole } = useAppContext();
+    const { announcements, addAnnouncement, deleteAnnouncement, updateAnnouncement, userRole, currentUser } = useAppContext();
     const [filterCat, setFilterCat] = useState("All");
     const [isModalOpen, setModalOpen] = useState(false);
+    const [isEdit, setIsEdit] = useState(false);
+    const [editingId, setEditingId] = useState(null);
     const [newAnn, setNewAnn] = useState({ title: "", content: "", category: "General" });
     
-    const isAdmin = userRole?.toLowerCase().replace(/[_\s]+/g, " ") === "admin" || 
-                    userRole?.toLowerCase().replace(/[_\s]+/g, " ") === "hr head";
+    const normalizedRole = userRole?.toLowerCase().replace(/[_\s]+/g, " ").trim();
+    const canPost = normalizedRole === "admin" || normalizedRole === "hr head" || normalizedRole === "manager";
     const filtered = filterCat === "All" ? announcements : announcements.filter((a) => a.category === filterCat);
     const pinned = filtered.filter((a) => a.pinned);
     const rest = filtered.filter((a) => !a.pinned);
@@ -27,13 +35,26 @@ function Announcements() {
             toast.error("Please fill all fields.");
             return;
         }
-        const res = await addAnnouncement({ ...newAnn, pinned: false });
-        if (res.success) {
-            setModalOpen(false);
-            setNewAnn({ title: "", content: "", category: "General" });
-            toast.success("Announcement posted!");
+        if (isEdit) {
+            const res = await updateAnnouncement(editingId, { ...newAnn });
+            if (res.success) {
+                setModalOpen(false);
+                setIsEdit(false);
+                setEditingId(null);
+                setNewAnn({ title: "", content: "", category: "General" });
+                toast.success("Announcement updated!");
+            } else {
+                toast.error(res.error || "Failed to update announcement");
+            }
         } else {
-            toast.error(res.error || "Failed to post announcement");
+            const res = await addAnnouncement({ ...newAnn, pinned: false });
+            if (res.success) {
+                setModalOpen(false);
+                setNewAnn({ title: "", content: "", category: "General" });
+                toast.success("Announcement posted!");
+            } else {
+                toast.error(res.error || "Failed to post announcement");
+            }
         }
     };
 
@@ -46,6 +67,17 @@ function Announcements() {
                 toast.error(res?.error || "Failed to delete announcement");
             }
         }
+    };
+
+    const handleEdit = (ann) => {
+        setEditingId(ann.id);
+        setNewAnn({ title: ann.title, content: ann.content, category: ann.category });
+        setIsEdit(true);
+        setModalOpen(true);
+    };
+
+    const canEditDelete = (ann) => {
+        return normalizedRole === "admin" || normalizedRole === "hr head" || ann.authorId === currentUser?.uid;
     };
     const AnnouncementCard = ({ ann, index }) => {
         const style = CATEGORY_STYLES[ann.category];
@@ -70,13 +102,21 @@ function Announcements() {
                                     Pinned
                                 </span>}
                             </div>
-                            {isAdmin && (
-                                <button 
-                                    onClick={() => handleDelete(ann.id)}
-                                    className="p-2 rounded-lg hover:bg-red-50 text-red-500 transition-all opacity-0 group-hover:opacity-100"
-                                >
-                                    <Trash2 size={18} />
-                                </button>
+                            {canEditDelete(ann) && (
+                                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all">
+                                    <button 
+                                        onClick={() => handleEdit(ann)}
+                                        className="p-2 rounded-lg hover:bg-blue-50 text-blue-500 transition-all"
+                                    >
+                                        <Edit2 size={18} />
+                                    </button>
+                                    <button 
+                                        onClick={() => handleDelete(ann.id)}
+                                        className="p-2 rounded-lg hover:bg-red-50 text-red-500 transition-all"
+                                    >
+                                        <Trash2 size={18} />
+                                    </button>
+                                </div>
                             )}
                         </div>
                         <p className="text-textSecondary text-[13px] leading-relaxed font-medium">{ann.content}</p>
@@ -84,6 +124,12 @@ function Announcements() {
                             <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full ${style.bg} ${style.text} shadow-sm`}>
                                 <Tag size={12} /> {ann.category}
                             </span>
+                            {ann.authorRole && AUTHOR_ROLE_STYLES[ann.authorRole?.toLowerCase()]  && (
+                                <span className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full ${AUTHOR_ROLE_STYLES[ann.authorRole?.toLowerCase()].bg} ${AUTHOR_ROLE_STYLES[ann.authorRole?.toLowerCase()].text} shadow-sm`}>
+                                    <div className={`w-1.5 h-1.5 rounded-full ${AUTHOR_ROLE_STYLES[ann.authorRole?.toLowerCase()].dot}`} />
+                                    {AUTHOR_ROLE_STYLES[ann.authorRole?.toLowerCase()].label} Announcement
+                                </span>
+                            )}
                             <span className="flex items-center gap-1.5 text-[11px] text-gray-400 font-bold">
                                 <Calendar size={13} /> {ann.date || new Date().toISOString().split("T")[0]}
                             </span>
@@ -108,9 +154,14 @@ function Announcements() {
                 </div>
                 <p className="text-textSecondary text-sm font-medium">Company-wide news, holidays, and HR updates.</p>
             </div>
-            {isAdmin && (
+            {canPost && (
                 <button
-                    onClick={() => setModalOpen(true)}
+                    onClick={() => {
+                        setIsEdit(false);
+                        setEditingId(null);
+                        setNewAnn({ title: "", content: "", category: "General" });
+                        setModalOpen(true);
+                    }}
                     className="flex items-center gap-2 px-6 py-3 rounded-xl text-white text-sm font-bold shadow-sm bg-gradient-to-r from-[#0f4184] to-[#0b3166] hover:opacity-90 transition-all"
                 >
                     <Plus size={18} /> Post Announcement
@@ -149,7 +200,7 @@ function Announcements() {
             /* Post Modal */
         }
         <AnimatePresence>
-            {isModalOpen && isAdmin && <div className="fixed inset-0 flex items-center justify-center z-[100] p-4">
+            {isModalOpen && canPost && <div className="fixed inset-0 flex items-center justify-center z-[100] p-4">
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setModalOpen(false)} className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" />
                 <motion.div
                     initial={{ opacity: 0, scale: 0.95, y: 30 }}
@@ -159,7 +210,7 @@ function Announcements() {
                 >
                     <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                         <div>
-                            <h2 className="text-xl font-bold text-textPrimary">Post Announcement</h2>
+                            <h2 className="text-xl font-bold text-textPrimary">{isEdit ? "Edit Announcement" : "Post Announcement"}</h2>
                             <p className="text-xs text-textSecondary mt-1 font-medium">Visible to all employees immediately.</p>
                         </div>
                         <button onClick={() => setModalOpen(false)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 transition-all">
@@ -198,12 +249,16 @@ function Announcements() {
                         </div>
                     </div>
                     <div className="p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
-                        <button onClick={() => setModalOpen(false)} className="px-6 py-2.5 text-sm font-bold text-textSecondary hover:bg-gray-100 rounded-lg transition-all">Cancel</button>
+                        <button onClick={() => {
+                            setModalOpen(false);
+                            setIsEdit(false);
+                            setEditingId(null);
+                        }} className="px-6 py-2.5 text-sm font-bold text-textSecondary hover:bg-gray-100 rounded-lg transition-all">Cancel</button>
                         <button
                             onClick={postAnnouncement}
                             className="px-8 py-2.5 text-sm font-bold text-white rounded-lg shadow-sm bg-gradient-to-r from-[#0f4184] to-[#0b3166] hover:opacity-90 transition-all"
                         >
-                            Publish Announcement
+                            {isEdit ? "Update Announcement" : "Publish Announcement"}
                         </button>
                     </div>
                 </motion.div>
