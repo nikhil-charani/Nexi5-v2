@@ -159,21 +159,29 @@ const checkout = async (req, res, next) => {
 const applyleave = async (req, res, next) => {
     try {
         const uid = req.user.uid;
-        const { startDate, endDate, reason, employeeName, department } = req.body;
+        const { type, startDate, endDate, reason, employeeName, department } = req.body;
         
         const leaveData = {
             uid,
             employeeId: uid,
             employeeName: employeeName || "Unknown",
             department: department || "",
+            type: type || "Leave",
             startDate,
             endDate,
             reason,
             status: "Pending",
             appliedOn: new Date().toISOString().split("T")[0]
         };
-        await db.collection("leaves").add(leaveData);
-        res.status(201).json({ success: true, message: "Applied successfully" });
+        const docRef = await db.collection("leaves").add(leaveData);
+        res.status(201).json({ 
+            success: true, 
+            message: "Applied successfully",
+            data: {
+                id: docRef.id,
+                ...leaveData
+            }
+        });
     } catch (error) { 
         console.error("applyleave Error:", error);
         next(error); 
@@ -182,9 +190,14 @@ const applyleave = async (req, res, next) => {
 
 const approveleave = async (req, res, next) => {
     try {
-        const { role } = req.user;
-        if (role !== "Admin" && role !== "HR Head" && role !== "HR" && role !== "HR Accountant" && role !== "HR Recruiter") {
-            return res.status(403).json({ error: "Unauthorized" });
+        // 1. Role Normalization and authorized roles list
+        const rawRole = req.user?.role || "";
+        const role = rawRole.toLowerCase().replace(/[_\s]+/g, " ").trim();
+        const authorizedRoles = ["admin", "hr head", "hr", "hr accountant", "hr recruiter"];
+
+        // 2. Reject Managers and other unauthorized roles
+        if (!authorizedRoles.includes(role)) {
+            return res.status(403).json({ success: false, message: "Access Denied: Only Admin or HR roles can process leaves" });
         }
         
         const { leaveId } = req.params;
@@ -221,9 +234,14 @@ const approveleave = async (req, res, next) => {
 
 const rejectleave = async (req, res, next) => {
     try {
-        const { role } = req.user;
-        if (role !== "Admin" && role !== "HR Head" && role !== "HR" && role !== "HR Accountant" && role !== "HR Recruiter") {
-            return res.status(403).json({ error: "Unauthorized" });
+        // 1. Role Normalization and authorized roles list
+        const rawRole = req.user?.role || "";
+        const role = rawRole.toLowerCase().replace(/[_\s]+/g, " ").trim();
+        const authorizedRoles = ["admin", "hr head", "hr", "hr accountant", "hr recruiter"];
+
+        // 2. Reject Managers and other unauthorized roles
+        if (!authorizedRoles.includes(role)) {
+            return res.status(403).json({ success: false, message: "Access Denied: Only Admin or HR roles can process leaves" });
         }
         
         const { leaveId } = req.params;
@@ -276,6 +294,16 @@ const getLeaves = async (req, res, next) => {
 
 const getPendingLeaves = async (req, res, next) => {
     try {
+        // 1. Role Normalization and authorized roles list
+        const rawRole = req.user?.role || "";
+        const role = rawRole.toLowerCase().replace(/[_\s]+/g, " ").trim();
+        const authorizedRoles = ["admin", "hr head", "hr", "hr accountant", "hr recruiter"];
+
+        // 2. Reject Managers and other unauthorized roles
+        if (!authorizedRoles.includes(role)) {
+            return res.status(403).json({ success: false, message: "Access Denied: Only Admin or HR roles can view pending leaves" });
+        }
+        
         const leaves = await db.collection("leaves").where("status", "==", "pending").get();
         const data = await Promise.all(leaves.docs.map(async (doc) => {
             const leaveData = doc.data();

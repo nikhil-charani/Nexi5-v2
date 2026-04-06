@@ -21,18 +21,20 @@ function Leave() {
     const [isModalOpen, setModalOpen] = useState(false);
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
+    const [viewMode, setViewMode] = useState(isManager ? "Personal" : "All");
     const [form, setForm] = useState({ type: "Sick Leave", startDate: "", endDate: "", reason: "" });
     const [processingId, setProcessingId] = useState(null);
     const baseLeaves = useMemo(() => {
         let data = leaves;
-        if (userRole === "Employee") {
-            data = leaves.filter((l) => l.employeeId === currentUser?.uid);
-        } else if (isManager) {
-            const teamIds = employees.filter((e) => e.manager === currentUser?.name).map((e) => e.id);
-            data = leaves.filter((l) => teamIds.includes(l.employeeId));
+        // Managers default to 'Personal' view (same as Employee)
+        if (userRole === "Employee" || viewMode === "Personal") {
+            data = leaves.filter((l) => l.employeeId === currentUser?.uid || l.uid === currentUser?.uid);
+        } else if (isManager && viewMode === "Team") {
+            const teamIds = employees.filter((e) => e.manager === currentUser?.name || e.employeeData?.reportingManager === currentUser?.name).map((e) => e.id || e.uid);
+            data = leaves.filter((l) => teamIds.includes(l.employeeId) || teamIds.includes(l.uid));
         }
         return data;
-    }, [leaves, userRole, currentUser, employees]);
+    }, [leaves, userRole, currentUser, employees, viewMode]);
 
     const visibleLeaves = useMemo(() => {
         let data = baseLeaves;
@@ -42,7 +44,7 @@ function Leave() {
         );
         return data;
     }, [baseLeaves, statusFilter, search]);
-    const dashboardTitle = userRole === "Employee" ? "My Leave Requests" : isManager ? "Team Leave Requests" : "All Leave Requests";
+    const dashboardTitle = userRole === "Employee" ? "My Leave Requests" : isManager ? (viewMode === "Personal" ? "My Leaves" : "Team Leaves") : "All Leave Requests";
     const handleSubmit = () => {
         if (!form.startDate || !form.endDate || !form.reason.trim()) {
             toast.error("Please fill in all fields");
@@ -94,6 +96,20 @@ function Leave() {
                 </button>
             )}
         </div>
+
+        {isManager && (
+            <div className="flex bg-gray-100/50 p-1 rounded-xl w-fit">
+                {["Personal", "Team"].map((mode) => (
+                    <button
+                        key={mode}
+                        onClick={() => setViewMode(mode)}
+                        className={`px-6 py-2 rounded-lg text-xs font-bold transition-all ${viewMode === mode ? "bg-white text-primary shadow-sm" : "text-textSecondary hover:text-textPrimary"}`}
+                    >
+                        {mode === "Personal" ? "My Leaves" : "Team Leaves"}
+                    </button>
+                ))}
+            </div>
+        )}
 
         {
             /* Status filter tabs */
