@@ -416,6 +416,3 @@ const getAllAttendance = async (req, res, next) => {
 };
 
 module.exports = { checkin, checkout, applyleave, approveleave, rejectleave, getLeaves, getPendingLeaves, getAttendanceStatus, getAttendanceHistory, getAttendanceHistoryByUid, getAllAttendance };
-
-
-
