@@ -23,7 +23,8 @@ import {
   ShieldCheck,
   Zap,
   Activity,
-  Server
+  Server,
+  ShieldAlert
 } from "lucide-react";
 import {
   AreaChart,
@@ -36,7 +37,6 @@ import {
   BarChart,
   Bar
 } from "recharts";
-import { payrollTrendData, aiInsights, mockActivityFeed } from "../data/mockData";
 import { useAppContext } from "../hooks/useAppContext";
 import { useNavigate } from "react-router-dom";
 const TypewriterText = ({ text, delay = 0 }) => {
@@ -122,7 +122,7 @@ const StatCard = ({ title, value, icon: Icon, trend, color, delay, onClick }) =>
   </div>
 </motion.div>;
 function Dashboard() {
-  const { userRole, currentUser, employees, projects, leaves, grievances, attendance, attendanceTrendData } = useAppContext();
+  const { userRole, currentUser, employees, tasks, projects, leaves, attendance, attendanceTrendData, concerns, payrollTrendData, aiInsights, activityFeed } = useAppContext();
   
   const recentAttendance = (attendance || []).slice(0, 5).map(item => ({
     date: new Date(item.date).toLocaleDateString(['en-US'], { weekday: 'short', month: 'short', day: 'numeric' }),
@@ -134,7 +134,7 @@ function Dashboard() {
   const totalEmployees = (employees || []).length;
   const activeProjects = (projects || []).filter((p) => p?.status === "Active").length;
   const pendingLeaves = (leaves || []).filter((l) => l?.status === "Pending").length;
-  const openConcerns = (grievances || []).filter((g) => g?.status === "Open").length;
+
   const CustomTooltip = ({ active, payload, label }) => {
     if (active && payload && payload.length) {
       return <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-xl p-3 shadow-xl">
@@ -149,35 +149,35 @@ function Dashboard() {
     totalEmployees: (employees || []).length,
     activeProjects: (projects || []).filter(p => p?.status === 'Active').length,
     pendingLeaves: (leaves || []).filter(l => l?.status === 'Pending').length,
-    openGrievances: (grievances || []).filter(g => g?.status === 'Open').length
-  }), [employees, projects, leaves, grievances]);
+    openConcerns: (concerns || []).filter(c => c?.status === 'open').length
+  }), [employees, projects, leaves, concerns]);
 
   const salesMetrics = useMemo(() => ({
-    totalLeads: 42,
-    activeClients: 12,
-    closedDeals: 8,
-    revenue: "₹18.5L"
+    totalLeads: 0,
+    activeClients: 0,
+    closedDeals: 0,
+    revenue: "\u20B90L"
   }), []);
 
   const recruiterMetrics = useMemo(() => ({
-    activeCandidates: 15,
-    openPositions: 4,
-    interviewsToday: 3,
-    shortlisted: 6
+    activeCandidates: 0,
+    openPositions: 0,
+    interviewsToday: 0,
+    shortlisted: 0
   }), []);
 
   const accountantMetrics = useMemo(() => ({
-    monthlyPayroll: "₹12.4L",
-    pendingInvoices: 5,
-    taxFilings: "Completed",
-    expenses: "₹2.1L"
+    monthlyPayroll: "\u20B90L",
+    pendingInvoices: 0,
+    taxFilings: "Pending",
+    expenses: "\u20B90L"
   }), []);
 
   const managerMetrics = useMemo(() => ({
-    teamSize: (employees || []).filter(e => e?.manager === currentUser?.name).length || 5,
-    projectDeadlines: 2,
-    overdueTasks: 1,
-    teamAttendance: "94%"
+    teamSize: (employees || []).filter(e => e?.manager === currentUser?.name).length || 0,
+    projectDeadlines: 0,
+    overdueTasks: 0,
+    teamAttendance: "0%"
   }), [employees, currentUser?.name]);
 
   const renderChartsSection = (type, showFeed = true) => {
@@ -244,14 +244,18 @@ function Dashboard() {
               </div>
             </div>
             <div className="space-y-3 relative z-10">
-              {aiInsights.map((insight, i) => (
+              {(aiInsights || []).length > 0 ? aiInsights.map((insight, i) => (
                 <div key={i} className={`rounded-xl px-4 py-3 text-xs flex items-start gap-3 ${insight.severity === 'warning' ? 'bg-orange-500/20 text-orange-200' : 'bg-primary/20 text-blue-100'}`}>
                   <span className="shrink-0">{insight.icon}</span>
                   <span className="leading-relaxed">
                     <TypewriterText text={insight.text} delay={0.6 + i * 0.3} />
                   </span>
                 </div>
-              ))}
+              )) : (
+                <div className="bg-primary/20 text-blue-100 rounded-xl px-4 py-3 text-xs">
+                  No automated insights for today.
+                </div>
+              )}
             </div>
           </motion.div>
 
@@ -265,7 +269,7 @@ function Dashboard() {
     <motion.div initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} className="bg-white p-6 rounded-xl border border-gray-200 shadow-nexi5">
       <h3 className="font-semibold text-textPrimary text-sm mb-4">Activity Feed</h3>
       <div className="space-y-5">
-        {mockActivityFeed.slice(0, 5).map((event, i) => {
+        {(activityFeed || []).length > 0 ? activityFeed.slice(0, 5).map((event, i) => {
           const icons = {
             checkin: { icon: LogIn, color: "text-[#0f4184]", bg: "bg-[#0f4184]/10" },
             leave_applied: { icon: CalendarClock, color: "text-orange-600", bg: "bg-orange-100" },
@@ -287,7 +291,11 @@ function Dashboard() {
               </div>
             </div>
           );
-        })}
+        }) : (
+            <div className="text-center py-6">
+                <p className="text-xs font-bold text-slate-400">No recent activity detected.</p>
+            </div>
+        )}
       </div>
     </motion.div>
   );
@@ -380,7 +388,7 @@ function Dashboard() {
           <StatCard delay={0} title="Total Employees" value={hrMetrics.totalEmployees} icon={Users} trend={12} color="blue" onClick={() => navigate('/dashboard/employees')} />
           <StatCard delay={0.08} title="Active Projects" value={hrMetrics.activeProjects} icon={ClipboardList} trend={4} color="emerald" onClick={() => navigate('/dashboard/projects')} />
           <StatCard delay={0.16} title="Pending Leaves" value={hrMetrics.pendingLeaves} icon={CalendarClock} trend={-2} color="amber" onClick={() => navigate('/dashboard/leave')} />
-          <StatCard delay={0.24} title="Open Concerns" value={hrMetrics.openGrievances} icon={CheckCircle2} trend={20} color="rose" onClick={() => navigate('/dashboard/grievances')} />
+          <StatCard delay={0.24} title="Open Concerns" value={hrMetrics.openConcerns} icon={ShieldAlert} trend={0} color="rose" onClick={() => navigate('/dashboard/grievances')} />
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mt-6">
@@ -454,10 +462,10 @@ function Dashboard() {
         <h2 className="text-xl font-bold text-textPrimary">{title}</h2>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard delay={0} title="Days Present" value="18" icon={UserCheck} trend={5} color="emerald" onClick={() => navigate("/dashboard/attendance")} />
-        <StatCard delay={0.08} title="Leave Balance" value="12" icon={CalendarClock} trend={0} color="amber" onClick={() => navigate("/dashboard/leave")} />
-        <StatCard delay={0.16} title="My Tasks" value="3" icon={ClipboardList} trend={-10} color="blue" onClick={() => navigate("/dashboard/tasks")} />
-        <StatCard delay={0.24} title="Performance" value="87%" icon={TrendingUp} trend={8} color="primary" onClick={() => navigate("/dashboard/performance")} />
+        <StatCard delay={0} title="Days Present" value="0" icon={UserCheck} trend={0} color="emerald" onClick={() => navigate("/dashboard/attendance")} />
+        <StatCard delay={0.08} title="Leave Balance" value="0" icon={CalendarClock} trend={0} color="amber" onClick={() => navigate("/dashboard/leave")} />
+        <StatCard delay={0.16} title="My Tasks" value={(tasks || []).filter(t => t.assignedToId === currentUser?.uid).length || 0} icon={ClipboardList} trend={0} color="blue" onClick={() => navigate("/dashboard/tasks")} />
+        <StatCard delay={0.24} title="Performance" value="—" icon={TrendingUp} trend={0} color="primary" onClick={() => navigate("/dashboard/performance")} />
       </div>
     </div>
   );

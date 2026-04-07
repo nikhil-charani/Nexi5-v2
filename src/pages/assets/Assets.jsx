@@ -37,11 +37,19 @@ const REQUEST_STATUS_COLORS = {
 // Mock data removed. Data is now fetched from the backend.
 
 function Assets() {
-  const { currentUser, userRole } = useAppContext();
+  const { currentUser, userRole, employees } = useAppContext();
   const token = currentUser?.token;
   const [activeTab, setActiveTab] = useState("Assets"); // "Assets" | "Requests"
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+
+  // Helper for reactive name lookup
+  const getDisplayName = (id, storedName) => {
+    if (!id || id === "Unassigned") return "Unassigned";
+    const emp = (employees || []).find(e => e.uid === id || e.employeeId === id || e.id === id);
+    if (emp) return emp.name;
+    return (storedName && storedName !== "Unknown") ? storedName : id;
+  };
 
   // State for data
   const [assets, setAssets] = useState([]);
@@ -487,7 +495,7 @@ function Assets() {
                           <p className="text-xs text-textSecondary font-medium">{asset.type} • {asset.brand}</p>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="font-bold text-textPrimary">{asset.employeeName || "Unassigned"}</p>
+                          <p className="font-bold text-textPrimary">{getDisplayName(asset.employeeId, asset.employeeName)}</p>
                           <p className="text-xs text-textSecondary font-medium">{asset.department?.toUpperCase() || "-"}</p>
                         </td>
                         <td className="px-6 py-4 text-textSecondary font-medium">{formatDate(asset.createdAt)}</td>
@@ -528,7 +536,7 @@ function Assets() {
                             <p className="text-xs text-textSecondary font-medium">{mainEmployee.type} • {mainEmployee.brand}</p>
                           </td>
                           <td className="px-6 py-4">
-                            <p className="font-bold text-textPrimary">{mainEmployee.employeeName || "Unassigned"}</p>
+                            <p className="font-bold text-textPrimary">{getDisplayName(mainEmployee.employeeId, mainEmployee.employeeName)}</p>
                             <p className="text-xs text-textSecondary font-medium">{mainEmployee.department?.toUpperCase() || "-"}</p>
                           </td>
                           <td className="px-6 py-4 text-textSecondary font-medium">{formatDate(mainEmployee.createdAt)}</td>
@@ -616,7 +624,7 @@ function Assets() {
                   <motion.tr key={req.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.03 }} className="hover:bg-[#F0F9FF] transition-colors cursor-pointer" onClick={() => setSelectedRequest(req)}>
                     <td className="px-6 py-4 font-bold text-slate-700">{req.id}</td>
                     <td className="px-6 py-4">
-                      <p className="font-bold text-textPrimary">{req.employeeName}</p>
+                      <p className="font-bold text-textPrimary">{getDisplayName(req.employeeId, req.employeeName)}</p>
                       <p className="text-xs text-textSecondary font-medium">{req.department?.toUpperCase() || "-"}</p>
                     </td>
                     <td className="px-6 py-4">
@@ -802,7 +810,7 @@ function Assets() {
                 <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
                   <div>
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Employee</p>
-                    <p className="font-bold text-slate-700">{selectedRequest.employeeName}</p>
+                    <p className="font-bold text-slate-700">{getDisplayName(selectedRequest.employeeId, selectedRequest.employeeName)}</p>
                   </div>
                   <div>
                     <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">Department</p>
@@ -945,7 +953,7 @@ function Assets() {
                   </div>
                   <div>
                     <label className="text-[10px] font-bold uppercase text-blue-400 mb-1 block">Assigned To</label>
-                    <p className="text-sm font-bold text-slate-700 mt-1.5">{editingAsset.employeeName || "Unassigned"}</p>
+                    <p className="text-sm font-bold text-slate-700 mt-1.5">{getDisplayName(editingAsset.employeeId, editingAsset.employeeName)}</p>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4">

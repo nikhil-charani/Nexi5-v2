@@ -1,6 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { Search, Download, ChevronDown, ChevronRight, Projector, Briefcase, Filter, Calendar, Star, AlertTriangle, User, TrendingUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useAppContext } from '../../hooks/useAppContext';
+
 const getInitials = (name) => {
   if (!name) return '';
   return name.split(' ').map(n => n?.[0]).join('').substring(0, 2).toUpperCase();
@@ -29,8 +29,17 @@ const InsightBadge = ({ flag }) => {
 };
 
 const MonthlyPerformanceView = ({ data, projectSummary, onExport, selectedMonth, onMonthChange }) => {
+  const { employees } = useAppContext();
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedProjects, setExpandedProjects] = useState(new Set(['Unassigned'])); // default some open
+
+  // Helper for reactive name lookup
+  const getDisplayName = (id, storedName) => {
+    if (!id) return "Unknown";
+    const emp = (employees || []).find(e => e.uid === id || e.employeeId === id || e.id === id);
+    if (emp) return emp.name;
+    return (storedName && storedName !== "Anonymous" && storedName !== "Unknown") ? storedName : id;
+  };
 
   const toggleProject = (p) => {
     const next = new Set(expandedProjects);
@@ -172,10 +181,10 @@ const MonthlyPerformanceView = ({ data, projectSummary, onExport, selectedMonth,
                                <td className="px-8 py-4">
                                   <div className="flex items-center gap-3">
                                     <div className="w-8 h-8 rounded-lg bg-white border border-gray-200 flex items-center justify-center text-[10px] font-bold transition-all group-hover:border-primary group-hover:text-primary">
-                                      {getInitials(member.name)}
+                                      {getInitials(getDisplayName(member.uid, member.name))}
                                     </div>
                                     <div>
-                                      <p className="text-xs font-bold text-slate-700">{member.name}</p>
+                                      <p className="text-xs font-bold text-slate-700">{getDisplayName(member.uid, member.name)}</p>
                                       <p className="text-[9px] text-slate-400 font-semibold">{member.uid}</p>
                                     </div>
                                   </div>

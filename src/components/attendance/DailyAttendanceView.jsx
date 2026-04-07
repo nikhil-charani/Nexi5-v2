@@ -1,7 +1,5 @@
-import React, { useState } from 'react';
-import { Search, Download, Clock, ChevronRight, Projector, Briefcase, Filter } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { getInitials } from '../../lib/stringUtils';
+import { useAppContext } from '../../hooks/useAppContext';
 
 const formatHHMM = (decimalHours) => {
   if (!decimalHours) return '00:00';
@@ -11,13 +9,23 @@ const formatHHMM = (decimalHours) => {
 };
 
 const DailyAttendanceView = ({ data, onExport, selectedDate, onDateChange }) => {
+  const { employees } = useAppContext();
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDept, setFilterDept] = useState('All');
   const [filterProject, setFilterProject] = useState('All');
   const [filterStatus, setFilterStatus] = useState('All');
 
+  // Helper for reactive name lookup
+  const getDisplayName = (id, storedName) => {
+    if (!id) return "Unknown";
+    const emp = (employees || []).find(e => e.uid === id || e.employeeId === id || e.id === id);
+    if (emp) return emp.name;
+    return (storedName && storedName !== "Anonymous" && storedName !== "Unknown") ? storedName : id;
+  };
+
   const filtered = data.filter(emp => {
-    const matchesSearch = (emp.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const dispName = getDisplayName(emp.uid, emp.name);
+    const matchesSearch = (dispName || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (emp.uid || '').toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDept = filterDept === 'All' || emp.department === filterDept;
     const matchesProject = filterProject === 'All' || (emp.projects && emp.projects.includes(filterProject));
@@ -149,10 +157,10 @@ const DailyAttendanceView = ({ data, onExport, selectedDate, onDateChange }) => 
                   <td className="px-6 py-4">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center text-[10px] font-bold uppercase transition-transform group-hover:scale-110">
-                        {getInitials(emp.name)}
+                        {getInitials(getDisplayName(emp.uid, emp.name))}
                       </div>
                       <div>
-                        <p className="text-sm font-bold text-slate-800 group-hover:text-[#0f4184] transition-colors">{emp.name}</p>
+                        <p className="text-sm font-bold text-slate-800 group-hover:text-[#0f4184] transition-colors">{getDisplayName(emp.uid, emp.name)}</p>
                         <p className="text-[10px] text-slate-400 font-semibold">{emp.employeeData?.employeeId || emp.uid}</p>
                       </div>
                     </div>

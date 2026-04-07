@@ -17,7 +17,6 @@ import {
   Search,
   Volume2
 } from "lucide-react";
-import { mockChats } from "../data/mockData";
 import { useAppContext } from "../hooks/useAppContext";
 const CALL_PERMISSIONS = {
   Admin: ["Admin", "HR", "HR Head", "HR Recruiter", "HR Accountant", "Manager", "Employee", "BDE"],
@@ -33,7 +32,7 @@ function CommunicationPanel() {
   const { currentUser, userRole, employees } = useAppContext();
   const [isOpen, setIsOpen] = useState(false);
   const [tab, setTab] = useState("chat");
-  const [chats, setChats] = useState(mockChats);
+  const [chats, setChats] = useState([]);
   const [activeChat, setActiveChat] = useState(null);
   const [messageText, setMessageText] = useState("");
   const [chatSearch, setChatSearch] = useState("");
@@ -61,12 +60,7 @@ function CommunicationPanel() {
     };
   }, [inCall, callStatus]);
   useEffect(() => {
-    if (isOpen && !incomingCall && !inCall) {
-      const t = setTimeout(() => {
-        setIncomingCall({ callerId: "EMP-1006", callerName: "Karan Malhotra", callerRole: "Engineering Manager" });
-      }, 6e3);
-      return () => clearTimeout(t);
-    }
+    // Simulated incoming call logic removed - wait for actual backend implementation
   }, [isOpen]);
   const sendMessage = () => {
     if (!messageText.trim() || !activeChat) return;
@@ -465,7 +459,7 @@ function CommunicationPanel() {
                 </p>
                 <div className="space-y-1">
                   {employees.filter((e) => e.id !== currentUser?.id).map((emp, i) => {
-    const isOnline = mockChats.some((c) => c.id === emp.id && c.online) || Math.random() > 0.5;
+    const isOnline = false; // Logic for online status removed with mockData
     return <motion.div
       key={emp.id}
       initial={{ opacity: 0, x: -8 }}

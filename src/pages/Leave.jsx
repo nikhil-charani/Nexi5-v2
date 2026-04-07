@@ -23,16 +23,19 @@ function Leave() {
     const [statusFilter, setStatusFilter] = useState("All");
     const [form, setForm] = useState({ type: "Sick Leave", startDate: "", endDate: "", reason: "" });
     const [processingId, setProcessingId] = useState(null);
+
+    // Helper for reactive name lookup
+    const getDisplayName = (id, storedName) => {
+        if (!id) return "Unknown";
+        const emp = (employees || []).find(e => e.uid === id || e.employeeId === id || e.id === id);
+        if (emp) return emp.name;
+        return (storedName && storedName !== "Unknown") ? storedName : id;
+    };
+
     const baseLeaves = useMemo(() => {
-        let data = leaves;
-        if (userRole === "Employee") {
-            data = leaves.filter((l) => l.employeeId === currentUser?.uid);
-        } else if (isManager) {
-            const teamIds = employees.filter((e) => e.manager === currentUser?.name).map((e) => e.id);
-            data = leaves.filter((l) => teamIds.includes(l.employeeId));
-        }
-        return data;
-    }, [leaves, userRole, currentUser, employees]);
+        // Backend now handles isolation; we just provide a safety filter if needed
+        return leaves || [];
+    }, [leaves]);
 
     const visibleLeaves = useMemo(() => {
         let data = baseLeaves;
@@ -176,11 +179,11 @@ function Leave() {
                             <td className="px-6 py-4">
                                 <div className="flex items-center gap-3">
                                     <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#0f4184] to-[#0b3166] text-white flex items-center justify-center text-sm font-bold shadow-sm">
-                                        {leave.employeeName.charAt(0)}
+                                        {(getDisplayName(leave.employeeId, leave.employeeName) || "U").charAt(0)}
                                     </div>
                                     <div>
-                                        <p className="text-[13px] font-bold text-textPrimary">{leave.employeeName}</p>
-                                        <p className="text-[11px] text-textSecondary font-medium">{leave.department}</p>
+                                        <p className="text-[13px] font-bold text-textPrimary">{getDisplayName(leave.employeeId, leave.employeeName)}</p>
+                                        <p className="text-[11px] text-textSecondary font-medium">{leave.department || "N/A"}</p>
                                     </div>
                                 </div>
                             </td>
@@ -212,7 +215,7 @@ function Leave() {
                                         const result = await approveLeave(leave.id);
                                         setProcessingId(null);
                                         if (result?.success) {
-                                            toast.success("Leave Approved", { description: `${leave.employeeName}'s request approved.` });
+                                            toast.success("Leave Approved", { description: `${getDisplayName(leave.employeeId, leave.employeeName)}'s request approved.` });
                                         } else {
                                             toast.error("Failed to Approve", { description: result?.error || "Something went wrong." });
                                         }
@@ -224,7 +227,7 @@ function Leave() {
                                         const result = await rejectLeave(leave.id);
                                         setProcessingId(null);
                                         if (result?.success) {
-                                            toast.success("Leave Rejected", { description: `${leave.employeeName}'s request rejected.` });
+                                            toast.success("Leave Rejected", { description: `${getDisplayName(leave.employeeId, leave.employeeName)}'s request rejected.` });
                                         } else {
                                             toast.error("Failed to Reject", { description: result?.error || "Something went wrong." });
                                         }

@@ -2,6 +2,14 @@ import React, { createContext, useContext, useState, useEffect, useRef } from "r
 import { toast } from "sonner";
 import { getCookie, setCookie, eraseCookie } from "../lib/cookieUtils";
 import { io } from "socket.io-client";
+import { 
+  getMyConcerns, 
+  getInboxConcerns, 
+  getConcernStats, 
+  submitConcern as apiSubmitConcern,
+  updateConcernStatus as apiUpdateConcernStatus,
+  cancelConcern as apiCancelConcern
+} from "../api/concernsApi";
 
 const AppContext = createContext(undefined);
 
@@ -12,7 +20,7 @@ export function AppProvider({ children }) {
   const [leaves, setLeaves] = useState([]);
   const [candidates, setCandidates] = useState([]);
   const [projects, setProjects] = useState([]);
-  const [grievances, setGrievances] = useState([]);
+
   const [calendarEvents, setCalendarEvents] = useState([]);
   const [leads, setLeads] = useState([]);
   const [clients, setClients] = useState([]);
@@ -25,6 +33,8 @@ export function AppProvider({ children }) {
   const [payroll, setPayroll] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [documents, setDocuments] = useState([]);
+  const [concerns, setConcerns] = useState([]);
+  const [concernStats, setConcernStats] = useState({ open: 0, in_progress: 0, resolved: 0, total: 0 });
   
   // Dashboard trend/chart data
   const [payrollTrendData, setPayrollTrendData] = useState([]);
@@ -116,8 +126,7 @@ export function AppProvider({ children }) {
           return data.success ? data.data : [];
         },
         tasks: async () => {
-          const resp = await fetch(`${API_BASE_URL}/gettask`, { 
-            method: "POST", 
+          const resp = await fetch(`${API_BASE_URL}/tasks`, { 
             headers: { "Authorization": `Bearer ${currentUser?.token}` } 
           });
           const data = await resp.json();
@@ -130,13 +139,6 @@ export function AppProvider({ children }) {
           const data = await resp.json();
           return data.success ? data.data : [];
         },
-        grievances: async () => {
-          const resp = await fetch(`${API_BASE_URL}/concerns`, { 
-            headers: { "Authorization": `Bearer ${currentUser?.token}` } 
-          });
-          const data = await resp.json();
-          return data.success ? data.data : [];
-        }
       };
 
       const runFetcher = async (key, fetcher) => {
@@ -149,7 +151,6 @@ export function AppProvider({ children }) {
             case "calendarEvents": setCalendarEvents(data); break;
             case "tasks": setTasks(data); break;
             case "announcements": setAnnouncements(data); break;
-            case "grievances": setGrievances(data); break;
             case "attendanceStatus": 
               if (data && data.success) {
                 setIsCheckedIn(data.isCheckedIn);
@@ -203,7 +204,59 @@ export function AppProvider({ children }) {
       setCalendarEvents(prev => prev.filter(e => e.id !== id));
     });
 
-    return () => socket.disconnect();
+    // --- Grievances Socket Listeners ---
+    socket.on('concern-created', ({ concern }) => {
+      setConcerns(prev => {
+        if (prev.some(c => c.id === concern.id)) return prev;
+        
+        const userRole = currentUser?.role?.toLowerCase() || '';
+        const isAuthor = concern.submittedBy === currentUser?.uid;
+        const isAdmin = userRole === 'admin';
+        const isHr = userRole.includes('hr');
+        
+        const tRole = String(concern.targetRole || concern.assignedTo || '').toLowerCase().trim();
+        const isAgainstHr = concern.againstHr === true || String(concern.againstHr).toLowerCase() === 'true';
+
+        // --- Mirror backend RBAC exactly ---
+        // Admin sees: targetRole === 'admin' OR isAgainstHr (escalations)
+        // Admin MUST NOT see standard HR-targeted concerns, even if they are the author
+        const isAdminRelevant = isAdmin && (tRole === 'admin' || isAgainstHr);
+
+        // HR sees: targeted at HR AND NOT against HR
+        const isHrRelevant = isHr && (tRole === 'hr' && !isAgainstHr);
+
+        // For the "My Submissions" view, show it only if author
+        if (isAuthor || isAdminRelevant || isHrRelevant) return [concern, ...prev];
+        return prev;
+      });
+      // Refresh stats on new concern
+      const token = currentUser?.token;
+      getConcernStats(token).then(res => res.success && setConcernStats(res.data));
+    });
+
+    socket.on('concern-updated', ({ id, status, updatedAt }) => {
+      setConcerns(prev => prev.map(c => c.id === id ? { ...c, status, updatedAt } : c));
+      // Refresh stats
+      const token = currentUser?.token;
+      getConcernStats(token).then(res => res.success && setConcernStats(res.data));
+    });
+
+    socket.on('concern-cancelled', ({ id }) => {
+      setConcerns(prev => prev.filter(c => c.id !== id));
+      // Refresh stats
+      const token = currentUser?.token;
+      getConcernStats(token).then(res => res.success && setConcernStats(res.data));
+    });
+
+    return () => {
+      socket.off('calendarEventAdded');
+      socket.off('calendarEventUpdated');
+      socket.off('calendarEventDeleted');
+      socket.off('concern-created');
+      socket.off('concern-updated');
+      socket.off('concern-cancelled');
+      socket.disconnect();
+    };
   }, [isLoggedIn]);
 
   // If not logged in, stop loading immediately
@@ -262,6 +315,9 @@ export function AppProvider({ children }) {
         body.email = email;
       }
       body.password = password;
+      if (role) {
+        body.role = role;
+      }
 
       const response = await fetch(`${API_BASE_URL}/login`, {
         method: "POST",
@@ -282,7 +338,6 @@ export function AppProvider({ children }) {
         }
 
         let user = { ...data.user, token: data.token };
-        if (role) user = { ...user, role };
         setIsLoggedIn(true);
         setCurrentUser(user);
         setCookie("isLoggedIn", true);
@@ -607,8 +662,7 @@ export function AppProvider({ children }) {
     }
   };
 
-  const addGrievance = (g) => createItem("concerns", g, setGrievances);
-  const updateGrievanceStatus = (id, status) => updateItem("concerns", id, { status }, setGrievances);
+
   
   const addLead = (lead) => createItem("leads", lead, setLeads);
   const updateLead = (id, data) => updateItem("leads", id, data, setLeads);
@@ -727,13 +781,68 @@ export function AppProvider({ children }) {
     }
   };
 
+  const fetchConcerns = async () => {
+    try {
+      const token = currentUser?.token;
+      if (!token) return;
+
+      // Use allSettled so a single API failure doesn't wipe out the entire view
+      const [myResult, inboxResult, statsResult] = await Promise.allSettled([
+        getMyConcerns(token),
+        getInboxConcerns(token),
+        getConcernStats(token)
+      ]);
+
+      const myData    = myResult.status    === 'fulfilled' ? (myResult.value.data    || []) : [];
+      const inboxData = inboxResult.status === 'fulfilled' ? (inboxResult.value.data || []) : [];
+      const statsData = statsResult.status === 'fulfilled' ? statsResult.value.data            : null;
+
+      if (myResult.status    === 'rejected') console.warn('[Concerns] getMyConcerns failed:', myResult.reason);
+      if (inboxResult.status === 'rejected') console.warn('[Concerns] getInboxConcerns failed:', inboxResult.reason);
+      if (statsResult.status === 'rejected') console.warn('[Concerns] getStats failed:', statsResult.reason);
+
+      const allConcerns = [...myData, ...inboxData];
+      const uniqueConcerns = Array.from(
+        new Map(allConcerns.map(c => [c.id, c])).values()
+      ).sort((a, b) => {
+        const dateA = a.createdAt?.toDate ? a.createdAt.toDate() : new Date(a.createdAt);
+        const dateB = b.createdAt?.toDate ? b.createdAt.toDate() : new Date(b.createdAt);
+        return dateB - dateA;
+      });
+
+      setConcerns(uniqueConcerns);
+      if (statsData) setConcernStats(statsData);
+    } catch (error) {
+      console.error('Error fetching concerns:', error);
+    }
+  };
+
+  const submitConcernAction = async (data) => {
+    const res = await apiSubmitConcern(data, currentUser?.token);
+    if (res.success) {
+      fetchConcerns();
+    }
+    return res;
+  };
+
+  const updateConcernStatusAction = async (id, status, notes = "") => {
+    const res = await apiUpdateConcernStatus(id, status, currentUser?.token, notes);
+    if (res.success) fetchConcerns();
+    return res;
+  };
+
+  const cancelConcernAction = async (id) => {
+    const res = await apiCancelConcern(id, currentUser?.token);
+    if (res.success) fetchConcerns();
+    return res;
+  };
+
   return (
     <AppContext.Provider value={{
       employees, setEmployees, leaves, setLeaves,
       candidates, setCandidates, addCandidate, updateCandidate,
       calendarEvents, addCalendarEvent, updateCalendarEvent, deleteCalendarEvent,
       projects, setProjects, addProject, addModule, updateModuleProgress,
-      grievances, addGrievance, updateGrievanceStatus,
       leads, setLeads, addLead, updateLead,
       clients, setClients, addClient,
       deals, setDeals, addDeal, updateDeal,
@@ -749,7 +858,11 @@ export function AppProvider({ children }) {
       tasks, addTask, updateTaskStatus, attendance, documents, addDocument, deleteDocument,
       fetchPayslips, getPerformance, isLoading,
       getAttendanceHistoryForUser, fetchEmployeeById,
-      getPayrollHistoryForUser, getPerformanceForUser, getDocumentsForUser, getTimelineForUser
+      getPayrollHistoryForUser, getPerformanceForUser, getDocumentsForUser, getTimelineForUser,
+      concerns, concernStats, fetchConcerns, 
+      submitConcern: submitConcernAction, 
+      updateConcernStatus: updateConcernStatusAction, 
+      cancelConcern: cancelConcernAction
     }}>
       {children}
     </AppContext.Provider>

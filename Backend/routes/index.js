@@ -6,7 +6,6 @@ const { createEmployee, getemployee, getemployeebyid, updateemployee, deleteempl
 const { checkin, checkout, applyleave, approveleave, rejectleave, getLeaves, getPendingLeaves, getAttendanceStatus, getAttendanceHistory, getAttendanceHistoryByUid, getAllAttendance } = require('../controllers/attendancecontroller')
 const { createpay, payslips, getPayrollHistory } = require('../controllers/payrollcontroller')
 const { performance, getPerformanceHistory } = require('../controllers/performancecontroller')
-const { createtask, gettasks, updatetaskstatus } = require('../controllers/taskcontroller')
 const { addEvent, getEvents, updateEvent, deleteEvent } = require('../controllers/calendarcontroller')
 const { getAnnouncements, createAnnouncement, deleteAnnouncement } = require('../controllers/announcementcontroller')
 const { getAllUsers } = require('../controllers/usercontroller')
@@ -38,9 +37,8 @@ router.get('/attendance', getAllAttendance)
 router.get('/attendance/history/:uid',verifyToken,getAttendanceHistoryByUid)
 router.post('/payroll',createpay)
 router.post('/payslips',payslips)
-router.post('/createtask',createtask)
-router.post('/gettask',gettasks)
-router.post('/updatetaskstatus',updatetaskstatus)
+router.post('/payroll',createpay)
+router.post('/payslips',payslips)
 router.post('/performance',performance)
 router.get('/payroll/history/:uid',verifyToken,getPayrollHistory)
 router.get('/performance/history/:uid',verifyToken,getPerformanceHistory)
@@ -67,14 +65,19 @@ router.use('/attendance/advanced', advancedAttendanceRoutes)
 const companyProjectRoutes = require('./companyProjectRoutes')
 router.use('/company-projects', companyProjectRoutes)
 
+// Project Staff Management (NEW - Batch Assignment)
+const projectStaffRoutes = require('./projectStaffRoutes')
+router.use('/company-projects', projectStaffRoutes) // Shared prefix for related functionality
+
 // Asset Management Routes
 const assetRoutes = require("./assetRoutes");
 router.use("/assets-mgmt", assetRoutes);
 
-// Concerns & Grievances Routes
-const concernsRoutes = require("./concernsRoutes");
-router.use("/concerns", concernsRoutes);
-router.use("/grievances", concernsRoutes); // Alias for compatibility
+// Task Management Routes (NEW - Isolated)
+const taskRoutes = require("./taskRoutes");
+router.use("/tasks", taskRoutes);
+
+
 
 router.get('/me', verifyToken, (req, res) => {
     res.json({ success: true, user: req.user });

@@ -260,17 +260,39 @@ const rejectleave = async (req, res, next) => {
 const getLeaves = async (req, res, next) => {
     try {
         const uid = req.user.uid;
-        const leaves = await db.collection("leaves").where("uid", "==", uid).get();
-        const data = leaves.docs.map(doc => ({
-            id: doc.id,
-            ...doc.data()
-        }));
-        res.json({
-            success: true,
-            data
-        });
+        const role = String(req.user.role || "").toLowerCase();
+        const isAdmin = role === "admin";
+        const isHr = role.includes("hr");
+        const isManager = role === "manager";
+
+        let query = db.collection("leaves");
+
+        if (isAdmin || isHr) {
+            // HR/Admin see everything
+            const snapshot = await query.get();
+            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            return res.json({ success: true, data });
+        }
+
+        if (isManager) {
+            // Managers see their own + team leaves
+            // First, find their team
+            const teamSnapshot = await db.collection("employees").where("manager", "==", req.user.name).get();
+            const teamUids = teamSnapshot.docs.map(doc => doc.id); // Firestore doc ID is UID
+            teamUids.push(uid); // Include self
+
+            const snapshot = await query.where("employeeId", "in", teamUids).get();
+            const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            return res.json({ success: true, data });
+        }
+
+        // Default: Employees only see their own
+        const snapshot = await query.where("employeeId", "==", uid).get();
+        const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        res.json({ success: true, data });
     } catch (error) {
-        next(error);
+        console.error("[ERROR] getLeaves failed:", error);
+        res.status(500).json({ success: false, error: "Internal Server Error" });
     }
 };
 

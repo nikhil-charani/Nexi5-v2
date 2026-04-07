@@ -5,10 +5,17 @@ import { motion } from "framer-motion";
 import { useAppContext } from "../hooks/useAppContext";
 const formatINR = (amount) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(amount);
 function Payroll() {
-    const { employees } = useAppContext();
+    const { employees, currentUser, userRole } = useAppContext();
     const [running, setRunning] = useState(false);
     const [downloading, setDownloading] = useState(null);
-    const getEmployee = (id) => employees.find((e) => e.id === id);
+
+    // Helper for reactive name lookup
+    const getDisplayName = (id, storedName) => {
+        if (!id) return "Unknown";
+        const emp = (employees || []).find(e => e.uid === id || e.employeeId === id || e.id === id);
+        if (emp) return emp.name;
+        return (storedName && storedName !== "Unknown") ? storedName : id;
+    };
     const handleRunPayroll = async () => {
         setRunning(true);
         await new Promise((r) => setTimeout(r, 1500));
@@ -22,21 +29,29 @@ function Payroll() {
         const emp = getEmployee(empId);
         toast.success("Payslip ready!", { description: `Payslip for ${emp?.name || empId} downloaded.` });
     };
-    const currentPayrollData = employees.map((emp) => {
-        const basic = emp.basicSalary || 0;
-        const allow = emp.allowances || 0;
-        const ded = emp.deductions || 0;
-        return {
-            id: `PR-${(/* @__PURE__ */ new Date()).getFullYear()}-${(/* @__PURE__ */ new Date()).getMonth() + 1}-${emp.id}`,
-            employeeId: emp.id,
-            month: "October 2024",
-            basicSalary: basic,
-            allowances: allow,
-            deductions: ded,
-            netSalary: basic + allow - ded,
-            status: "Paid"
-        };
-    }).filter((p) => p.basicSalary > 0);
+    const currentPayrollData = employees
+        .filter((emp) => {
+            // RBAC: Employees only see their own record
+            if (userRole === "Employee") return emp.uid === currentUser?.uid || emp.id === currentUser?.uid;
+            // Admin/HR see all
+            return true;
+        })
+        .map((emp) => {
+            const basic = emp.basicSalary || 0;
+            const allow = emp.allowances || 0;
+            const ded = emp.deductions || 0;
+            return {
+                id: `PR-${(/* @__PURE__ */ new Date()).getFullYear()}-${(/* @__PURE__ */ new Date()).getMonth() + 1}-${emp.id}`,
+                employeeId: emp.id || emp.uid,
+                month: "October 2024",
+                basicSalary: basic,
+                allowances: allow,
+                deductions: ded,
+                netSalary: basic + allow - ded,
+                status: "Paid"
+            };
+        })
+        .filter((p) => p.basicSalary > 0);
     const totalPayout = currentPayrollData.reduce((s, p) => s + p.netSalary, 0);
     const totalDeductions = currentPayrollData.reduce((s, p) => s + p.deductions, 0);
     return <div className="space-y-5">
@@ -127,10 +142,10 @@ function Payroll() {
                                 <td className="px-6 py-4 whitespace-nowrap">
                                     <div className="flex items-center gap-3">
                                         <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center text-xs font-bold shrink-0 border border-primary/10 group-hover:scale-110 transition-transform">
-                                            {emp?.name?.charAt(0) || pr.employeeId.charAt(0)}
+                                            {getDisplayName(pr.employeeId).charAt(0)}
                                         </div>
                                         <div>
-                                            <p className="font-bold text-[14px] text-textPrimary leading-none">{emp?.name || pr.employeeId}</p>
+                                            <p className="font-bold text-[14px] text-textPrimary leading-none">{getDisplayName(pr.employeeId)}</p>
                                             <p className="text-[10px] text-textSecondary font-medium mt-1.5 uppercase tracking-wider leading-none">{pr.employeeId}</p>
                                         </div>
                                     </div>
