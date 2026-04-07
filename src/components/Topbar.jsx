@@ -4,7 +4,6 @@ import { useAppContext } from "../hooks/useAppContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuItem } from "./ui/dropdown";
-import { mockNotifications } from "../data/mockData";
 import { useNavigate } from "react-router-dom";
 const notifIcon = {
   leave: Calendar,
@@ -39,7 +38,7 @@ function Topbar({ onMenuToggle }) {
   const navigate = useNavigate();
   const [elapsed, setElapsed] = useState("00:00:00");
   const [isSearchFocused, setIsSearchFocused] = useState(false);
-  const [notifications, setNotifications] = useState(mockNotifications);
+  const [notifications, setNotifications] = useState([]);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchSuggestions, setSearchSuggestions] = useState([]);

@@ -4,6 +4,9 @@ import { Plus, X, Search, FolderKanban, ChevronDown, BarChart3, Calendar, Briefc
 import { useAppContext } from "../hooks/useAppContext";
 import { toast } from "sonner";
 import { getProjects, createProject, updateProject, deleteProject } from "../api/companyProjectApi";
+import AssignStaffDropdown from "../components/projects/AssignStaffDropdown";
+import { removeStaffFromProject } from "../api/projectStaffApi";
+import { AnimatePresence as MotionAnimatePresence } from "framer-motion"; // Avoid naming conflict if necessary, though AnimatePresence is fine
 
 // ─── Status Badge Configs ──────────────────────────────────────────
 const PROJECT_STATUS_BADGE = {
@@ -61,7 +64,6 @@ function Projects() {
     const [expandedProjects, setExpandedProjects] = useState(new Set());
     const [addProjectModal, setAddProjectModal]   = useState(false);
     const [editProjectData, setEditProjectData]   = useState(null); // null | project object
-    const [addModuleModal, setAddModuleModal]      = useState(null);
     const [deleteConfirm, setDeleteConfirm]        = useState(null); // null | project id
     const [activeTab, setActiveTab]               = useState("projects");
     const [viewMode, setViewMode]                 = useState("list");
@@ -69,6 +71,7 @@ function Projects() {
     const [moduleForm, setModuleForm]             = useState({ name: "", assignedToId: "", dueDate: "", status: "In Progress" });
     const [isSubmitting, setIsSubmitting]         = useState(false);
     const [isDeleting, setIsDeleting]             = useState(false);
+    const [assignmentDropdown, setAssignmentDropdown] = useState(null); // projectId
 
     // ─── Load Projects ──────────────────────────────────────────────
     const loadProjects = useCallback(async () => {
@@ -109,22 +112,30 @@ function Projects() {
     // ─── Derived State ──────────────────────────────────────────────
     const visibleProjects = useMemo(() => {
         let data = companyProjects;
+
+        // Enforce client-side role visibility (Crucial for when Admin role-swaps to Employee)
+        if (!canManage) {
+            data = data.filter(p => 
+                (p.modules || []).some(m => m.assignedToId === currentUser?.uid)
+            );
+        }
+
         if (search) data = data.filter((p) =>
             p.projectName?.toLowerCase().includes(search.toLowerCase()) ||
             p.clientName?.toLowerCase().includes(search.toLowerCase())
         );
         return data;
-    }, [companyProjects, search]);
+    }, [companyProjects, search, canManage, currentUser?.uid]);
 
     const allModules = useMemo(() => {
         return visibleProjects.flatMap((p) => (p.modules || []).map((m) => ({ ...m, projectName: p.projectName })));
     }, [visibleProjects]);
 
-    const totalModules = companyProjects.reduce((sum, p) => sum + (p.modules?.length || 0), 0);
+    const totalModules = visibleProjects.reduce((sum, p) => sum + (p.modules?.length || 0), 0);
     const avgProgress  = totalModules
-        ? Math.round(companyProjects.flatMap(p => p.modules || []).reduce((s, m) => s + (m.progress || 0), 0) / totalModules)
+        ? Math.round(visibleProjects.flatMap(p => p.modules || []).reduce((s, m) => s + (m.progress || 0), 0) / totalModules)
         : 0;
-    const activeCount  = companyProjects.filter(p => p.status === "active").length;
+    const activeCount  = visibleProjects.filter(p => p.status === "active").length;
 
     // ─── Handlers ──────────────────────────────────────────────────
     const toggleExpand = (id) => setExpandedProjects((prev) => {
@@ -200,38 +211,21 @@ function Projects() {
         }
     };
 
-    const handleAddModule = async (projectId) => {
-        const emp = employees.find((e) => e.id === moduleForm.assignedToId || e.uid === moduleForm.assignedToId);
-        if (!moduleForm.name || !emp || !moduleForm.dueDate) {
-            toast.error("Fill in all required fields");
-            return;
-        }
 
-        const project = companyProjects.find(p => p.id === projectId);
-        if (!project) return;
-
-        const newModule = { 
-            id: `M-${Date.now()}`, 
-            name: moduleForm.name, 
-            assignedTo: emp.name, 
-            assignedToId: emp.id || emp.uid, // Ensure it's the UID
-            department: emp.department, 
-            progress: 0, 
-            status: moduleForm.status, 
-            dueDate: moduleForm.dueDate, 
-            projectId 
-        };
-
-        const updatedModules = [...(project.modules || []), newModule];
+    const handleRemoveStaff = async (projectId, assignmentId) => {
+        if (!window.confirm("Are you sure you want to remove this staff member from the project?")) return;
 
         try {
-            await updateProject(projectId, { modules: updatedModules }, currentUser?.token);
-            setCompanyProjects(prev => prev.map(p => p.id === projectId ? { ...p, modules: updatedModules } : p));
-            setAddModuleModal(null);
-            setModuleForm({ name: "", assignedToId: "", dueDate: "", status: "In Progress" });
-            toast.success("Module added and saved!");
+            await removeStaffFromProject(projectId, assignmentId, currentUser?.token);
+            setCompanyProjects(prev => prev.map(p => {
+                if (p.id === projectId) {
+                    return { ...p, modules: p.modules.filter(m => m.id !== assignmentId) };
+                }
+                return p;
+            }));
+            toast.success("Staff member removed successfully!");
         } catch (err) {
-            toast.error("Failed to save module: " + err.message);
+            toast.error(err.message || "Failed to remove staff member");
         }
     };
 
@@ -243,11 +237,11 @@ function Projects() {
                 <div>
                     <div className="flex items-center gap-3 mb-1 text-primary">
                         <FolderKanban size={24} className="shrink-0" />
-                        <h1 className="text-2xl font-bold tracking-tight text-textPrimary">Projects & Modules</h1>
+                        <h1 className="text-2xl font-bold tracking-tight text-textPrimary">Projects & Staff</h1>
                     </div>
-                    <p className="text-textSecondary text-sm font-medium">Track projects, modules, and employee assignments.</p>
+                    <p className="text-textSecondary text-sm font-medium">Track projects and employee assignments.</p>
                 </div>
-                {canManage && (
+                {isAdminOrHR && (
                     <button
                         onClick={openCreateModal}
                         className="flex items-center gap-2 px-5 py-2.5 rounded-lg text-white text-sm font-bold bg-gradient-to-r from-[#0f4184] to-[#0b3166] hover:opacity-90 transition-all shadow-sm"
@@ -262,7 +256,7 @@ function Projects() {
                 {[
                     { label: "Total Projects", value: isLoadingProjects ? "..." : visibleProjects.length, icon: Briefcase,   color: "text-[#0f4184] bg-[#0f4184]/10" },
                     { label: "Active",          value: isLoadingProjects ? "..." : activeCount,            icon: FolderKanban, color: "text-[#0b3166] bg-[#0b3166]/10" },
-                    { label: "Total Modules",   value: isLoadingProjects ? "..." : totalModules,           icon: BarChart3,    color: "text-[#0b3166] bg-[#0b3166]/10" },
+                    { label: "Total Assignments",   value: isLoadingProjects ? "..." : totalModules,           icon: BarChart3,    color: "text-[#0b3166] bg-[#0b3166]/10" },
                     { label: "Avg Progress",    value: isLoadingProjects ? "..." : `${avgProgress}%`,     icon: Calendar,     color: "text-orange-500 bg-orange-50"    }
                 ].map((stat, i) => (
                     <motion.div
@@ -287,7 +281,7 @@ function Projects() {
             {/* Tabs + Search */}
             <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
                 <div className="flex items-center gap-2 p-1 bg-gray-100 rounded-xl">
-                    {[{ id: "projects", label: "Projects & Modules" }, { id: "tracking", label: "Work Tracking" }].map((tab) => (
+                    {[{ id: "projects", label: "Projects & Staff" }, { id: "tracking", label: "Work Tracking" }].map((tab) => (
                         <button
                             key={tab.id}
                             onClick={() => setActiveTab(tab.id)}
@@ -375,7 +369,7 @@ function Projects() {
                                                 <span className="flex items-center gap-1"><Briefcase size={14} className="text-gray-400" />{project.clientName}</span>
                                                 {project.endDate && <><span className="w-1 h-1 rounded-full bg-gray-300" /><span className="flex items-center gap-1"><Calendar size={14} className="text-gray-400" />{project.endDate}</span></>}
                                                 <span className="w-1 h-1 rounded-full bg-gray-300" />
-                                                <span className="text-primary font-bold">{(project.modules || []).length} Modules</span>
+                                                <span className="text-primary font-bold">{(project.modules || []).length} Assignments</span>
                                             </div>
                                         </div>
                                     </div>
@@ -385,10 +379,15 @@ function Projects() {
                                         {canManage && (
                                             <>
                                                 <button
-                                                    onClick={() => setAddModuleModal(project.id)}
-                                                    className="px-3 py-2 text-[12px] font-bold text-primary bg-primary/10 hover:bg-primary/20 rounded-lg transition-all flex items-center gap-1.5 shadow-sm"
+                                                    onClick={() => setAssignmentDropdown(prev => prev === project.id ? null : project.id)}
+                                                    className={`px-3 py-2 text-[12px] font-bold rounded-lg transition-all flex items-center gap-1.5 shadow-sm ${
+                                                        assignmentDropdown === project.id
+                                                        ? "bg-slate-900 text-white shadow-xl shadow-slate-200"
+                                                        : "text-primary bg-primary/10 hover:bg-primary/20"
+                                                    }`}
                                                 >
-                                                    <Plus size={14} /> Module
+                                                    {assignmentDropdown === project.id ? <X size={14} /> : <Plus size={14} />}
+                                                    {assignmentDropdown === project.id ? "Close Panel" : "Assign Staff"}
                                                 </button>
                                                 <button
                                                     onClick={() => openEditModal(project)}
@@ -412,6 +411,18 @@ function Projects() {
                                     </div>
                                 </div>
 
+                                {/* BATCH ASSIGNMENT DROPDOWN PANEL */}
+                                <AnimatePresence>
+                                    {assignmentDropdown === project.id && (
+                                        <AssignStaffDropdown 
+                                            project={project}
+                                            token={currentUser?.token}
+                                            onConfirm={loadProjects}
+                                            onClose={() => setAssignmentDropdown(null)}
+                                        />
+                                    )}
+                                </AnimatePresence>
+
                                 {/* Modules Table */}
                                 <AnimatePresence>
                                     {expandedProjects.has(project.id) && (project.modules || []).length > 0 && (
@@ -420,15 +431,28 @@ function Projects() {
                                                 <table className="w-full text-sm">
                                                     <thead className="bg-slate-50/50">
                                                         <tr>
-                                                            {["Module", "Assigned To", "Department", "Due Date", "Progress", "Status"].map(h => (
+                                                            {["Assignment", "ID", "Assigned To", "Department", "Progress", "Status"].map(h => (
                                                                 <th key={h} className="px-5 py-3 text-left text-[11px] font-bold text-slate-400 uppercase tracking-wider">{h}</th>
                                                             ))}
+                                                            {canManage && <th className="px-5 py-3 text-left text-[11px] font-bold text-slate-400 uppercase tracking-wider">Actions</th>}
                                                         </tr>
                                                     </thead>
                                                     <tbody className="divide-y divide-slate-50">
-                                                        {(project.modules || []).map((mod) => (
+                                                        {(project.modules || []).map((mod) => {
+                                                            const emp = employees?.find(e => e.uid === mod.assignedToId) || employees?.find(e => {
+                                                                const n1 = (e.employeeData?.name || e.employeeData?.firstName || "").toLowerCase();
+                                                                const n2 = (mod.assignedTo || "").toLowerCase();
+                                                                return n1.includes(n2) || n2.includes(n1);
+                                                            });
+                                                            const liveId = emp?.employeeId || emp?.employeeData?.employeeId || emp?.id;
+                                                            const displayId = (mod.employeeId && mod.employeeId !== "N/A" && mod.employeeId !== "undefined") 
+                                                                ? mod.employeeId 
+                                                                : (liveId || "N/A");
+                                                            
+                                                            return (
                                                             <tr key={mod.id} className="hover:bg-slate-50/50 transition-colors">
                                                                 <td className="px-5 py-3 font-semibold text-slate-800">{mod.name}</td>
+                                                                <td className="px-5 py-3 text-slate-500 text-xs font-medium">{displayId}</td>
                                                                 <td className="px-5 py-3">
                                                                     <div className="flex items-center gap-2">
                                                                         <div className="w-6 h-6 rounded-full bg-primary/10 text-primary text-[10px] font-black flex items-center justify-center">
@@ -438,15 +462,26 @@ function Projects() {
                                                                     </div>
                                                                 </td>
                                                                 <td className="px-5 py-3 text-slate-500 text-xs">{mod.department}</td>
-                                                                <td className="px-5 py-3 text-slate-500 text-xs">{mod.dueDate}</td>
                                                                 <td className="px-5 py-3 min-w-[140px]"><ProgressBar value={mod.progress || 0} /></td>
                                                                 <td className="px-5 py-3">
                                                                     <span className={`inline-flex items-center gap-1 px-2.5 py-1 text-[10px] font-bold rounded-lg ${MODULE_STATUS_BADGE[mod.status]?.bg || "bg-gray-100"} ${MODULE_STATUS_BADGE[mod.status]?.text || "text-gray-500"}`}>
                                                                         <span className={`w-1 h-1 rounded-full ${MODULE_STATUS_BADGE[mod.status]?.dot || "bg-gray-400"}`} />{mod.status}
                                                                     </span>
                                                                 </td>
+                                                                {canManage && (
+                                                                    <td className="px-5 py-3">
+                                                                        <button 
+                                                                            onClick={() => handleRemoveStaff(project.id, mod.id)}
+                                                                            className="p-1.5 rounded-lg text-rose-400 hover:text-rose-600 hover:bg-rose-50 transition-all"
+                                                                            title="Remove Staff"
+                                                                        >
+                                                                            <Trash2 size={14} />
+                                                                        </button>
+                                                                    </td>
+                                                                )}
                                                             </tr>
-                                                        ))}
+                                                            );
+                                                        })}
                                                     </tbody>
                                                 </table>
                                             </div>
@@ -454,7 +489,7 @@ function Projects() {
                                     )}
                                     {expandedProjects.has(project.id) && (project.modules || []).length === 0 && (
                                         <div className="border-t border-slate-100 py-8 text-center text-slate-400 text-sm">
-                                            No modules yet. {canManage && 'Click "+ Module" to add one.'}
+                                            No staff assignments yet. {canManage && 'Click "+ Assign Staff" to add one.'}
                                         </div>
                                     )}
                                 </AnimatePresence>
@@ -543,7 +578,7 @@ function Projects() {
                         <table className="w-full text-sm">
                             <thead>
                                 <tr className="bg-gray-50 border-b border-gray-100">
-                                    {["Employee", "Project", "Module", "Progress", "Status", "Due Date"].map(h => (
+                                    {["Employee", "ID", "Project", "Assignment", "Progress", "Status"].map(h => (
                                         <th key={h} className="px-6 py-4 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">{h}</th>
                                     ))}
                                 </tr>
@@ -552,7 +587,18 @@ function Projects() {
                                 {allModules.length === 0 && (
                                     <tr><td colSpan={6} className="py-16 text-center text-textSecondary font-medium">No modules assigned yet.</td></tr>
                                 )}
-                                {allModules.map((mod, i) => (
+                                {allModules.map((mod, i) => {
+                                    const emp = employees?.find(e => e.uid === mod.assignedToId) || employees?.find(e => {
+                                        const n1 = (e.employeeData?.name || e.employeeData?.firstName || "").toLowerCase();
+                                        const n2 = (mod.assignedTo || "").toLowerCase();
+                                        return n1.includes(n2) || n2.includes(n1);
+                                    });
+                                    const liveId = emp?.employeeId || emp?.employeeData?.employeeId || emp?.id;
+                                    const displayId = (mod.employeeId && mod.employeeId !== "N/A" && mod.employeeId !== "undefined") 
+                                        ? mod.employeeId 
+                                        : (liveId || "N/A");
+
+                                    return (
                                     <motion.tr key={mod.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.03 }} className="hover:bg-[#F0F9FF] transition-colors">
                                         <td className="px-6 py-4">
                                             <div className="flex items-center gap-3">
@@ -565,6 +611,7 @@ function Projects() {
                                                 </div>
                                             </div>
                                         </td>
+                                        <td className="px-6 py-4 text-textSecondary text-xs font-bold tracking-tight">{displayId}</td>
                                         <td className="px-6 py-4 text-textSecondary font-medium">{mod.projectName}</td>
                                         <td className="px-6 py-4 font-bold text-textPrimary">{mod.name}</td>
                                         <td className="px-6 py-4 min-w-[160px]"><ProgressBar value={mod.progress || 0} /></td>
@@ -573,9 +620,9 @@ function Projects() {
                                                 <span className={`w-1.5 h-1.5 rounded-full ${MODULE_STATUS_BADGE[mod.status]?.dot || "bg-gray-400"}`} />{mod.status}
                                             </span>
                                         </td>
-                                        <td className="px-6 py-4 text-textSecondary text-xs font-medium">{mod.dueDate}</td>
                                     </motion.tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
@@ -650,54 +697,6 @@ function Projects() {
                 )}
             </AnimatePresence>
 
-            {/* ─── Add Module Modal ──────────────────────────────────── */}
-            <AnimatePresence>
-                {addModuleModal && (
-                    <div className="fixed inset-0 flex items-center justify-center z-[100] p-4">
-                        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setAddModuleModal(null)} className="absolute inset-0 bg-slate-900/60 backdrop-blur-md" />
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.9, y: 30 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.9, y: 30 }}
-                            className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col"
-                        >
-                            <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-                                <div><h2 className="text-xl font-bold text-textPrimary">Add Module</h2><p className="text-xs text-textSecondary mt-1 font-medium">Assign a module to an employee.</p></div>
-                                <button onClick={() => setAddModuleModal(null)} className="p-2 rounded-lg hover:bg-gray-100 text-gray-400 transition-all"><X size={20} /></button>
-                            </div>
-                            <div className="p-8 space-y-6">
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest px-1">Module Name *</label>
-                                    <input value={moduleForm.name} onChange={(e) => setModuleForm(p => ({ ...p, name: e.target.value }))} placeholder="e.g. Authentication Flow" className="w-full bg-gray-50 border border-gray-100 rounded-lg py-3 px-4 text-sm focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none transition-all font-medium text-textPrimary" />
-                                </div>
-                                <div className="space-y-2">
-                                    <label className="text-xs font-bold text-gray-400 uppercase tracking-widest px-1">Assign To *</label>
-                                    <select value={moduleForm.assignedToId} onChange={(e) => setModuleForm(p => ({ ...p, assignedToId: e.target.value }))} className="w-full bg-gray-50 border border-gray-100 rounded-lg py-3 px-4 text-sm focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none transition-all font-medium text-textPrimary appearance-none">
-                                        <option value="">Select employee</option>
-                                        {employees.filter((e) => e.status === "Active" || e.status === "active").map((e) => <option key={e.id || e.uid} value={e.id || e.uid}>{e.name} ({e.department})</option>)}
-                                    </select>
-                                </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest px-1">Due Date *</label>
-                                        <input type="date" value={moduleForm.dueDate} onChange={(e) => setModuleForm(p => ({ ...p, dueDate: e.target.value }))} className="w-full bg-gray-50 border border-gray-100 rounded-lg py-3 px-4 text-sm focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none transition-all font-medium text-textPrimary" />
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-xs font-bold text-gray-400 uppercase tracking-widest px-1">Status</label>
-                                        <select value={moduleForm.status} onChange={(e) => setModuleForm(p => ({ ...p, status: e.target.value }))} className="w-full bg-gray-50 border border-gray-100 rounded-lg py-3 px-4 text-sm focus:bg-white focus:border-primary focus:ring-4 focus:ring-primary/5 outline-none transition-all font-medium text-textPrimary appearance-none">
-                                            {["Not Started", "In Progress", "Completed", "Blocked"].map(s => <option key={s}>{s}</option>)}
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
-                            <div className="p-6 border-t border-gray-100 flex justify-end gap-3 bg-gray-50/50">
-                                <button onClick={() => setAddModuleModal(null)} className="px-6 py-2.5 text-sm font-bold text-textSecondary hover:bg-gray-100 rounded-lg transition-all">Cancel</button>
-                                <button onClick={() => handleAddModule(addModuleModal)} className="px-8 py-2.5 text-sm font-bold text-white rounded-lg shadow-sm bg-gradient-to-r from-[#0f4184] to-[#0b3166] hover:opacity-90 transition-all">Add Module</button>
-                            </div>
-                        </motion.div>
-                    </div>
-                )}
-            </AnimatePresence>
 
             {/* ─── Delete Confirmation Modal ────────────────────────── */}
             <AnimatePresence>

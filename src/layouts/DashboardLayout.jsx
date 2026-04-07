@@ -60,7 +60,7 @@ const navGroups = [
     name: "Work & Operations",
     color: "#0f4184",
     items: [
-      { name: "Projects & Modules", path: "/dashboard/projects", icon: FolderKanban, roles: ["Admin", "Manager", "Employee", "HR Head", "HR Accountant", "HR Recruiter"] },
+      { name: "Projects & Staff", path: "/dashboard/projects", icon: FolderKanban, roles: ["Admin", "Manager", "Employee", "HR Head", "HR Accountant", "HR Recruiter"] },
       { name: "Tasks", path: "/dashboard/tasks", icon: ClipboardList, roles: ["Admin", "Manager", "Employee", "HR Recruiter", "HR Accountant"] },
       { name: "Documents", path: "/dashboard/documents", icon: FileText, roles: ["Admin", "HR Head", "HR Recruiter", "HR Accountant", "Manager", "Employee", "BDE"] },
       { name: "Attendance", path: "/dashboard/attendance", icon: UserCheck, roles: ["Admin", "HR Head", "HR Recruiter", "HR Accountant", "Manager", "Employee", "BDE"] },
@@ -75,9 +75,9 @@ const navGroups = [
     name: "Business & CRM",
     color: "#0f4184",
     items: [
-      { name: "Leads", path: "/dashboard/leads", icon: Target, roles: ["Admin", "BDE", "Manager"] },
-      { name: "Clients", path: "/dashboard/clients", icon: Users2, roles: ["Admin", "BDE", "Manager"] },
-      { name: "Deals", path: "/dashboard/deals", icon: BadgeDollarSign, roles: ["Admin", "BDE", "Manager"] }
+      { name: "Leads", path: "/dashboard/leads", icon: Target, roles: ["Admin", "BDE"] },
+      { name: "Clients", path: "/dashboard/clients", icon: Users2, roles: ["Admin", "BDE"] },
+      { name: "Deals", path: "/dashboard/deals", icon: BadgeDollarSign, roles: ["Admin", "BDE"] }
     ]
   },
   {
@@ -158,7 +158,10 @@ function DashboardLayout() {
         {/* Navigation Section */}
         <nav className="flex-1 overflow-y-auto pt-8 pb-4 px-4 flex flex-col gap-8 custom-scrollbar">
           {navGroups.map((group) => {
-            const filteredItems = group.items.filter((item) => item.roles.includes(userRole || "Employee"));
+            const currentRoleLower = String(userRole || "Employee").toLowerCase();
+            const filteredItems = group.items.filter((item) => 
+                item.roles.some(r => String(r).toLowerCase() === currentRoleLower)
+            );
             if (filteredItems.length === 0) return null;
             const isExpanded = expandedGroups.includes(group.name);
             return (

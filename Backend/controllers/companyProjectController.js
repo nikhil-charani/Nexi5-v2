@@ -94,13 +94,21 @@ const createProject = async (req, res, next) => {
  */
 const getAllProjects = async (req, res, next) => {
     try {
+        const { role, uid } = req.user;
         const snap = await db.collection(COLLECTION).orderBy("createdAt", "desc").get();
 
-        const projects = snap.docs.map(doc => ({
+        let projects = snap.docs.map(doc => ({
             id: doc.id,
             ...doc.data(),
             projectNameLower: undefined // hide internal field
         }));
+
+        // RBAC: If not a management role, only show projects the user is assigned to.
+        if (!canManage(role)) {
+            projects = projects.filter(p => 
+                (p.modules || []).some(m => m.assignedToId === uid)
+            );
+        }
 
         return res.json({ success: true, count: projects.length, data: projects });
     } catch (error) {

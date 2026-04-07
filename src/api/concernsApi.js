@@ -1,68 +1,71 @@
 /**
- * Grievances & Concerns API Layer (Direct Firestore Integration)
+ * Grievances & Concerns API Layer
+ * Uses fetch to stay consistent with the existing codebase.
  */
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 const CONCERNS_PREFIX = `${API_BASE}/concerns`;
 
-const getHeaders = (token) => ({
-    "Content-Type": "application/json",
-    "Authorization": `Bearer ${token}`
+const getAuthHeaders = (token) => ({
+  "Content-Type": "application/json",
+  "Authorization": `Bearer ${token}`
 });
 
-/**
- * GET /api/concerns
- * Fetch filtered concerns based on current user role/uid from Firestore
- */
-export const fetchConcerns = async (token) => {
-    const res = await fetch(`${CONCERNS_PREFIX}`, {
-        headers: getHeaders(token)
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch concerns");
-    return data.data;
+export const submitConcern = async (concernData, token) => {
+  const res = await fetch(`${CONCERNS_PREFIX}/submit`, {
+    method: "POST",
+    headers: getAuthHeaders(token),
+    body: JSON.stringify(concernData)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to submit concern");
+  return data;
 };
 
-/**
- * POST /api/concerns
- * Submit a new concern to Firestore
- */
-export const createConcern = async (concernData, token) => {
-    const res = await fetch(`${CONCERNS_PREFIX}`, {
-        method: "POST",
-        headers: getHeaders(token),
-        body: JSON.stringify(concernData)
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || "Failed to submit concern");
-    return data.data;
+export const getMyConcerns = async (token) => {
+  const res = await fetch(`${CONCERNS_PREFIX}/my-concerns`, {
+    headers: getAuthHeaders(token)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch concerns");
+  return data;
 };
 
-/**
- * PUT /api/concerns/:id/status
- * Update the status of an existing concern (HR/Admin only)
- */
-export const updateStatus = async (id, status, token) => {
-    const res = await fetch(`${CONCERNS_PREFIX}/${id}/status`, {
-        method: "PUT",
-        headers: getHeaders(token),
-        body: JSON.stringify({ status })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || "Failed to update status");
-    return data.data;
+export const getInboxConcerns = async (token) => {
+  const res = await fetch(`${CONCERNS_PREFIX}/inbox`, {
+    headers: getAuthHeaders(token)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch inbox");
+  return data;
 };
 
-/**
- * PUT /api/concerns/:id/cancel
- * Cancel (Hard delete) a concern (Creator only)
- */
+export const updateConcernStatus = async (id, status, token, notes = "") => {
+  const res = await fetch(`${CONCERNS_PREFIX}/${id}/update-status`, {
+    method: "PUT",
+    headers: getAuthHeaders(token),
+    body: JSON.stringify({ status, notes })
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to update status");
+  return data;
+};
+
 export const cancelConcern = async (id, token) => {
-    const res = await fetch(`${CONCERNS_PREFIX}/${id}/cancel`, {
-        method: "PUT",
-        headers: getHeaders(token)
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) throw new Error(data.error || "Failed to cancel concern");
-    return data.data;
+  const res = await fetch(`${CONCERNS_PREFIX}/${id}/cancel`, {
+    method: "DELETE",
+    headers: getAuthHeaders(token)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to cancel concern");
+  return data;
+};
+
+export const getConcernStats = async (token) => {
+  const res = await fetch(`${CONCERNS_PREFIX}/stats`, {
+    headers: getAuthHeaders(token)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || "Failed to fetch stats");
+  return data;
 };

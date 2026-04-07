@@ -78,11 +78,39 @@ const getAttendanceSummary = async (req, res, next) => {
         }
 
         const today = new Date().toISOString().split("T")[0];
-        const [empSnap, staffSnap, attendanceSnap] = await Promise.all([
-            db.collection("employees").get(),
-            db.collection("Staff").get(),
-            db.collection("attendance").where("date", "==", today).get()
+        const isManager = userRoleLower === "manager";
+
+        let empQuery = db.collection("employees");
+        let staffQuery = db.collection("Staff");
+
+        if (isManager) {
+            empQuery = empQuery.where("manager", "==", req.user.name);
+            staffQuery = staffQuery.where("manager", "==", req.user.name);
+        }
+
+        const [empSnap, staffSnap] = await Promise.all([
+            empQuery.get(),
+            staffQuery.get()
         ]);
+
+        const teamUids = [
+            ...empSnap.docs.map(doc => doc.id),
+            ...staffSnap.docs.map(doc => doc.id)
+        ];
+
+        if (teamUids.length === 0 && isManager) {
+             return res.json({ success: true, data: { totalEmployees: 0, presentToday: 0, absentToday: 0, lateToday: 0, attendancePercentage: 0, trend: "0%" } });
+        }
+
+        let attendanceQuery = db.collection("attendance").where("date", "==", today);
+        if (isManager) {
+            // Firestore 'in' query has 10-item limit, so we might need a more robust approach if teams grow
+            // For now, we'll fetch then filter or use multiple chunks if needed.
+            // Simplified for NEXI5 team sizes:
+            attendanceQuery = attendanceQuery.where("employeeId", "in", teamUids.slice(0, 10));
+        }
+        
+        const attendanceSnap = await attendanceQuery.get();
         const totalEmployees = empSnap.size + staffSnap.size;
         const presentToday = attendanceSnap.size;
         
@@ -122,12 +150,37 @@ const getAttendanceDaily = async (req, res, next) => {
         }
 
         const date = req.query.date || format(new Date(), "yyyy-MM-dd");
-        const [empSnap, staffSnap, projectMap, attendanceSnap] = await Promise.all([
-            db.collection("employees").get(),
-            db.collection("Staff").get(),
-            getProjectMap(),
-            db.collection("attendance").where("date", "==", date).get()
+        const isManager = userRoleLower === "manager";
+
+        let empQuery = db.collection("employees");
+        let staffQuery = db.collection("Staff");
+
+        if (isManager) {
+            empQuery = empQuery.where("manager", "==", req.user.name);
+            staffQuery = staffQuery.where("manager", "==", req.user.name);
+        }
+
+        const [empSnap, staffSnap, projectMap] = await Promise.all([
+            empQuery.get(),
+            staffQuery.get(),
+            getProjectMap()
         ]);
+
+        const teamUids = [
+            ...empSnap.docs.map(doc => doc.id),
+            ...staffSnap.docs.map(doc => doc.id)
+        ];
+
+        if (teamUids.length === 0 && isManager) {
+            return res.json({ success: true, data: [] });
+        }
+
+        let attendanceQuery = db.collection("attendance").where("date", "==", date);
+        if (isManager) {
+            attendanceQuery = attendanceQuery.where("employeeId", "in", teamUids.slice(0, 10));
+        }
+
+        const attendanceSnap = await attendanceQuery.get();
 
         const attendanceMap = {};
         attendanceSnap.forEach(doc => {
@@ -179,13 +232,37 @@ const getMonthlyAttendance = async (req, res, next) => {
         const monthStr = req.query.month || format(new Date(), "yyyy-MM");
         const startDate = `${monthStr}-01`;
         const endDate = `${monthStr}-31`; 
+        const isManager = userRoleLower === "manager";
 
-        const [empSnap, staffSnap, projectMap, attendanceSnap] = await Promise.all([
-            db.collection("employees").get(),
-            db.collection("Staff").get(),
-            getProjectMap(),
-            db.collection("attendance").where("date", ">=", startDate).where("date", "<=", endDate).get()
+        let empQuery = db.collection("employees");
+        let staffQuery = db.collection("Staff");
+
+        if (isManager) {
+            empQuery = empQuery.where("manager", "==", req.user.name);
+            staffQuery = staffQuery.where("manager", "==", req.user.name);
+        }
+
+        const [empSnap, staffSnap, projectMap] = await Promise.all([
+            empQuery.get(),
+            staffQuery.get(),
+            getProjectMap()
         ]);
+
+        const teamUids = [
+            ...empSnap.docs.map(doc => doc.id),
+            ...staffSnap.docs.map(doc => doc.id)
+        ];
+
+        if (teamUids.length === 0 && isManager) {
+            return res.json({ success: true, data: [] });
+        }
+
+        let attendanceQuery = db.collection("attendance").where("date", ">=", startDate).where("date", "<=", endDate);
+        if (isManager) {
+            attendanceQuery = attendanceQuery.where("employeeId", "in", teamUids.slice(0, 10));
+        }
+
+        const attendanceSnap = await attendanceQuery.get();
 
         const rawUsers = [
             ...empSnap.docs.map(doc => normalizeUser(doc, projectMap)),

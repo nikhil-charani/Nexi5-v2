@@ -25,6 +25,7 @@ app.get("/", (req, res) => {
 });
 
 app.use("/api", routes);
+app.use("/api/concerns", require("./routes/concerns"));
 
 
 app.use(errorhandler);

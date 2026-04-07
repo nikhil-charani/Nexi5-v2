@@ -297,7 +297,7 @@ const register = async (req, res, next) => {
 const login = async (req, res, next) => {
     try {
         // employeeId can be sent as 'username' or 'employeeId' from frontend
-        let { email, username, employeeId: empIdBody, password } = req.body;
+        let { email, username, employeeId: empIdBody, password, role: requestedRole } = req.body;
         
         // Clean up inputs
         email = String(email || "").trim().toLowerCase();
@@ -342,7 +342,26 @@ const login = async (req, res, next) => {
         // Look up Firebase Auth record
         const userRecord = await auth.getUserByEmail(email);
 
-        let role = userRecord.customClaims?.role || "Employee";
+        // Security logic: Determine if user is allowed to swap roles
+        let staffRole = null;
+        const staffDocCheck = await db.collection("Staff").doc(userRecord.uid).get();
+        if (staffDocCheck.exists) staffRole = staffDocCheck.data()?.role;
+
+        const isCurrentlyStaff = staffRole && staffRole.toUpperCase() !== "EMPLOYEE";
+        const hasAdminClaim = userRecord.customClaims?.role === "Admin" || userRecord.customClaims?.role === "Admin";
+        const isAuthorizedToSwap = isCurrentlyStaff || hasAdminClaim;
+
+        let role = userRecord.customClaims?.role || staffRole || "Employee";
+
+        // Dynamically override role token if authorized
+        if (requestedRole) {
+            if (requestedRole === "Employee") {
+                role = "Employee"; // Anyone can downgrade to their employee view
+            } else if (isAuthorizedToSwap && VALID_ROLES.includes(requestedRole)) {
+                role = requestedRole; // Auth'd staff can swap to other staff perspectives
+            }
+        }
+
         role = String(role);
         if (role.toLowerCase() === "employee") role = "Employee";
 
@@ -355,35 +374,16 @@ const login = async (req, res, next) => {
         if (role === "Employee") {
             // STRICT CHECK: An employee MUST have a document in the 'employees' collection
             if (!employeeDocData) {
-                // Fallback 1: Check by UID as document ID
+                // If we didn't find them by email/ID resolution earlier, check one last time by UID
                 const empDoc = await db.collection("employees").doc(userRecord.uid).get();
-                if (empDoc.exists) {
-                    employeeDocData = empDoc.data();
-                } else {
-                    // Fallback 2: Scan by uid field inside document (handles older records)
-                    const uidSnap = await db.collection("employees")
-                        .where("employeeData.uid", "==", userRecord.uid)
-                        .limit(1).get();
-                    if (!uidSnap.empty) {
-                        employeeDocData = uidSnap.docs[0].data();
-                        console.log(`[AUTH] ✅ Found employee by UID field in employeeData.`);
-                    } else {
-                        const rootUidSnap = await db.collection("employees")
-                            .where("uid", "==", userRecord.uid)
-                            .limit(1).get();
-                        if (!rootUidSnap.empty) {
-                            employeeDocData = rootUidSnap.docs[0].data();
-                            console.log(`[AUTH] ✅ Found employee by UID field at root level.`);
-                        }
-                    }
-                }
-                if (!employeeDocData) {
+                if (!empDoc.exists) {
                     console.error(`[AUTH] ❌ Blocked login: Firebase user ${email} (${userRecord.uid}) has role 'Employee' but no record in Firestore 'employees' collection.`);
                     return res.status(403).json({
                         success: false,
                         error: "Account record not found. Please contact HR.",
                     });
                 }
+                employeeDocData = empDoc.data();
             }
             
             profileData = employeeDocData.employeeData || employeeDocData || {};
@@ -408,7 +408,7 @@ const login = async (req, res, next) => {
                 dashboardPath,
                 ...profileData,
             },
-            token: `dev-token-${userRecord.uid}`,
+            token: `dev-token-${userRecord.uid}_ROLE_${role}`,
             dashboardPath,
             requiresPasswordChange,
         });

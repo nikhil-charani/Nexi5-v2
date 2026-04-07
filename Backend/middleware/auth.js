@@ -13,22 +13,34 @@ const verifyToken = async (req, res, next) => {
 
         // Development Token Bypass
         if (token.startsWith("dev-token-")) {
-            const uid = token.replace("dev-token-", "");
-            console.log("Using Development Token for UID:", uid);
+            const parts = token.replace("dev-token-", "").split("_ROLE_");
+            const uid = parts[0];
+            const requestedDevRole = parts[1]; // might be undefined
+
+            console.log("Using Development Token for UID:", uid, " Role:", requestedDevRole || "DB Fallback");
 
             try {
-                const userRecord = await admin.auth().getUser(uid);
+                let userEmail = "dev@example.com";
+                try {
+                    const userRecord = await admin.auth().getUser(uid);
+                    userEmail = userRecord.email;
+                } catch (e) {
+                    console.warn(`[DEV-TOKEN] Firebase Auth check failed for ${uid}, continuing role check anyway.`);
+                }
                 
-                // Fetch role from Firestore
-                const staffDoc = await db.collection("Staff").doc(uid).get();
+                // Fetch role from Token or Firestore
                 let roleRaw = "EMPLOYEE";
-
-                if (staffDoc.exists && staffDoc.data()?.role) {
-                    roleRaw = staffDoc.data().role;
+                if (requestedDevRole) {
+                    roleRaw = requestedDevRole;
                 } else {
-                    const empDoc = await db.collection("employees").doc(uid).get();
-                    if (empDoc.exists) {
-                        roleRaw = empDoc.data()?.employeeData?.role || empDoc.data()?.role || "EMPLOYEE";
+                    const staffDoc = await db.collection("Staff").doc(uid).get();
+                    if (staffDoc.exists && staffDoc.data()?.role) {
+                        roleRaw = staffDoc.data().role;
+                    } else {
+                        const empDoc = await db.collection("employees").doc(uid).get();
+                        if (empDoc.exists) {
+                            roleRaw = empDoc.data()?.employeeData?.role || empDoc.data()?.role || "EMPLOYEE";
+                        }
                     }
                 }
 
@@ -42,9 +54,9 @@ const verifyToken = async (req, res, next) => {
                 console.log(`Dev token auth OK: uid=${uid}, role=${role} (from ${tempRole})`);
 
                 req.user = {
-                    uid: userRecord.uid,
-                    id: userRecord.uid,
-                    email: userRecord.email,
+                    uid,
+                    id: uid,
+                    email: userEmail,
                     role
                 };
             } catch (err) {
@@ -58,8 +70,10 @@ const verifyToken = async (req, res, next) => {
         const decodedToken = await admin.auth().verifyIdToken(token);
         const uid = decodedToken.uid;
 
-        // Fetch role from Firestore
+        // Fetch role from Firestore (Upgrade if possible, but NEVER downgrade Admin/HR from token)
         let roleRaw = decodedToken.customClaims?.role || "EMPLOYEE";
+        const roleFromToken = String(roleRaw).toUpperCase();
+        
         try {
             const staffDoc = await db.collection("Staff").doc(uid).get();
             if (staffDoc.exists && staffDoc.data()?.role) {
@@ -67,7 +81,11 @@ const verifyToken = async (req, res, next) => {
             } else {
                 const empDoc = await db.collection("employees").doc(uid).get();
                 if (empDoc.exists) {
-                    roleRaw = empDoc.data()?.employeeData?.role || empDoc.data()?.role || roleRaw;
+                    const dbRole = empDoc.data()?.employeeData?.role || empDoc.data()?.role;
+                    // Only use DB role if it's not a downgrade from an Admin/HR token
+                    if (dbRole && !["ADMIN", "HR"].includes(roleFromToken)) {
+                        roleRaw = dbRole;
+                    }
                 }
             }
         } catch (e) {
