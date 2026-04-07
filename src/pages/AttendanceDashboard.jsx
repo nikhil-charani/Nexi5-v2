@@ -132,7 +132,7 @@ const AttendanceDashboard = () => {
           </div>
           <p className="text-textSecondary text-sm">Advanced workforce monitoring and project-based productivity</p>
         </div>
-
+ 
         <div className="flex bg-white p-1 rounded-xl border border-gray-200 shadow-sm">
           {tabs.map(tab => (
             <button

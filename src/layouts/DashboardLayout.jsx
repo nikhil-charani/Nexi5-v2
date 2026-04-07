@@ -90,43 +90,19 @@ const navGroups = [
   }
 ];
 
-function DashboardLayout() {
-  const { userRole, currentUser, logout } = useAppContext();
+const SidebarContent = ({
+  isSidebarOpen,
+  setSidebarOpen,
+  mobile = false,
+  setMobileSidebarOpen,
+  expandedGroups,
+  toggleGroup,
+  userRole,
+  currentUser,
+  handleLogout
+}) => {
   const navigate = useNavigate();
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
-  const [isMobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [expandedGroups, setExpandedGroups] = useState(["Core", "Human Resources", "Work & Operations", "Business & CRM", "Administration"]);
-
-  const toggleGroup = (groupName) => {
-    setExpandedGroups(
-      (prev) => prev.includes(groupName) ? prev.filter((name) => name !== groupName) : [...prev, groupName]
-    );
-  };
-
-  const SidebarContent = ({
-    isSidebarOpen,
-    setSidebarOpen,
-    mobile = false,
-    setMobileSidebarOpen,
-    expandedGroups,
-    toggleGroup,
-    userRole,
-    currentUser,
-    handleLogout
-  }) => {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const activeRef = useRef(null);
-    const [isProfilePopupOpen, setIsProfilePopupOpen] = useState(false);
-
-    useEffect(() => {
-      if (activeRef.current) {
-        activeRef.current.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        });
-      }
-    }, [location.pathname]);
+  const [isProfilePopupOpen, setIsProfilePopupOpen] = useState(false);
 
     return (
       <div className="flex flex-col h-full">
@@ -194,7 +170,6 @@ function DashboardLayout() {
                           <NavLink
                             key={item.path}
                             to={item.path}
-                            ref={location.pathname === item.path ? activeRef : null}
                             end={item.path === "/dashboard"}
                             onClick={() => mobile && setMobileSidebarOpen(false)}
                             title={!isSidebarOpen && !mobile ? item.name : undefined}
@@ -298,6 +273,19 @@ function DashboardLayout() {
       </div>
     );
   };
+function DashboardLayout() {
+  const { userRole, currentUser, logout } = useAppContext();
+  const navigate = useNavigate();
+  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  const [isMobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState(["Core", "Human Resources", "Work & Operations", "Business & CRM", "Administration"]);
+
+  const toggleGroup = (groupName) => {
+    setExpandedGroups(
+      (prev) => prev.includes(groupName) ? prev.filter((name) => name !== groupName) : [...prev, groupName]
+    );
+  };
+
 
   return <div className="flex h-screen bg-background overflow-hidden selection:bg-primary/20">
 
