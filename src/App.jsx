@@ -49,7 +49,7 @@ const AppRoutes = () => {
   return (
     <>
       <ScrollToTop />
-      <Routes location={location} key={location.pathname}>
+      <Routes location={location}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<AuthPage />} />
         <Route path="/register" element={<AuthPage initialRegister={true} />} />

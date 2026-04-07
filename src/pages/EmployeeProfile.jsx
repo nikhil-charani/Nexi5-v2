@@ -1,4 +1,4 @@
-import { useParams, Link } from "react-router-dom";
+import { useParams, Link, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { 
@@ -11,6 +11,7 @@ import EmployeeDrawer from "../components/drawers/EmployeeDrawer";
 
 function EmployeeProfile() {
     const { id } = useParams();
+    const navigate = useNavigate();
     const { 
         employees, currentUser, updateEmployee, 
         getAttendanceHistoryForUser, fetchEmployeeById,
@@ -157,14 +158,19 @@ function EmployeeProfile() {
         <div className="max-w-6xl mx-auto px-4 pb-20 animate-in fade-in slide-in-from-bottom-6 duration-700 ease-out">
             {/* Minimalist Navigation */}
             <div className="flex items-center justify-between py-6">
-                {['Admin', 'HR Head'].includes(currentUser?.role) ? (
-                    <Link to="/dashboard/employees" className="group flex items-center gap-3 text-slate-500 hover:text-primary transition-all px-4 py-2 hover:bg-white rounded-full">
-                        <ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" />
-                        <span className="text-sm font-bold tracking-tight">Back to List</span>
-                    </Link>
-                ) : (
-                    <div /> /* Empty space for layout balance */
-                )}
+                <button 
+                    onClick={() => {
+                        if (window.history.length > 2) {
+                            navigate(-1);
+                        } else {
+                            navigate('/dashboard/directory');
+                        }
+                    }} 
+                    className="group flex items-center gap-3 text-slate-500 hover:text-primary transition-all px-4 py-2 hover:bg-white rounded-full bg-transparent border-none cursor-pointer"
+                >
+                    <ArrowLeft size={18} className="group-hover:-translate-x-1 transition-transform" />
+                    <span className="text-sm font-bold tracking-tight">Go Back</span>
+                </button>
                 
                 {isOwnProfile && (
                     <button

@@ -18,10 +18,10 @@ if (process.env.FIREBASE_SERVICE_ACCOUNT) {
 if (!credential) {
     const possiblePaths = [
         '/etc/secrets/firebase.json', // Render Secret File standard path
-        '/etc/secrets/ServiceAccountKey-prod.json', // Alternate name they might have used
+        '/etc/secrets/ServiceAccountKey-dev.json', // Alternate name they might have used
         '/etc/secrets/ServiceAccountKey.json',
-        path.resolve(__dirname, './ServiceAccountKey-prod.json'),
-        path.resolve(__dirname, './ServiceAccountKey-dev.json')
+        path.resolve(__dirname, './ServiceAccountKey-dev.json'),
+        path.resolve(__dirname, './ServiceAccountKey-prod.json')
     ];
 
     for (let p of possiblePaths) {

@@ -6,12 +6,8 @@ const ScrollToTop = () => {
 
   useEffect(() => {
     // Reset window scroll (for landing page / global routes)
-    window.scrollTo(0, 0);
-    
-    // Reset dashboard main content scroll (if it exists)
-    const dashboardMain = document.querySelector('main.overflow-y-auto');
-    if (dashboardMain) {
-      dashboardMain.scrollTo(0, 0);
+    if (!pathname.startsWith('/dashboard')) {
+      window.scrollTo(0, 0);
     }
   }, [pathname]);
 
